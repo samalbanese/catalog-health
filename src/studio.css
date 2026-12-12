@@ -125,7 +125,7 @@ body {
   background: white;
   margin-bottom: 42px;
   overflow-wrap: anywhere;
-  overflow: hidden;
+  overflow: clip;
   scroll-margin: 12px;
 }
 .studio fieldset {
