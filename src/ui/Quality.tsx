@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import type { Row } from "@samalbanese/catalog-rules";
 import { channels, grade, propose, sellable, type Channel, bullets } from "../quality";
 import { rewrite, installed } from "../rewrite";
@@ -56,6 +56,17 @@ export function Quality(props: Props) {
   );
   const start = offset >= filtered.length ? 0 : offset;
   const current = filtered.find((x) => x.row.rowNumber === choice) ?? filtered[start];
+  const panel = useRef<HTMLDivElement>(null);
+  const approved = useRef(0);
+  const shown = current?.row.rowNumber;
+  // Rescoring after an approval empties the panel. Its height is held so the page stays put, then the new score is brought into view.
+  useEffect(() => {
+    if (!list || !approved.current || !panel.current) return;
+    panel.current.style.minHeight = "";
+    if (shown === approved.current && document.activeElement === document.body)
+      panel.current.querySelector<HTMLElement>(".qCard .qHead")?.focus();
+    approved.current = 0;
+  }, [list, shown]);
   function exportScores() {
     const table = filtered.map(({ row, score }) => [
       String(row.rowNumber),
@@ -74,7 +85,7 @@ export function Quality(props: Props) {
     );
   }
   return (
-    <div className="quality">
+    <div className="quality" ref={panel}>
       <div className="qHead">
         <h3 tabIndex={-1}>Listing quality</h3>
         <select
@@ -115,7 +126,7 @@ export function Quality(props: Props) {
         </p>
       </details>
       {!list ? (
-        <p role="status">
+        <p role="status" className="qScoring">
           Scoring {done} of {rows.length} rows…
         </p>
       ) : (
@@ -197,6 +208,8 @@ export function Quality(props: Props) {
                 {...props}
                 apply={(changes) => {
                   pick(current.row.rowNumber);
+                  approved.current = current.row.rowNumber;
+                  if (panel.current) panel.current.style.minHeight = panel.current.offsetHeight + "px";
                   props.apply(changes);
                 }}
                 key={channel + current.row.rowNumber}
@@ -254,7 +267,7 @@ function Editor({
   }
   return (
     <div className="qCard">
-      <div className="qHead">
+      <div className="qHead" tabIndex={-1}>
         <small className="mono">
           {row.fields.item_sku} · ROW {row.rowNumber}
         </small>
