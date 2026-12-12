@@ -1,4 +1,5 @@
 import { Quality } from "./Quality";
+import { Verification } from "./Verification";
 import { Icon } from "./Identity";
 import { Versions, Enrich } from "./Versions";
 import { Channels } from "./Channels";
@@ -14,6 +15,7 @@ import { change, proposals, type Change } from "../repairs";
 import { FIELD_LABELS } from "./labels";
 
 interface Props {
+  onChecksChanged: (value: boolean) => void;
   jacket: boolean;
   dirty: boolean;
   setDirty: (value: boolean) => void;
@@ -153,6 +155,7 @@ function Inspector({
   );
 }
 export function Studio({
+  onChecksChanged,
   jacket,
   dirty,
   setDirty,
@@ -226,6 +229,7 @@ export function Studio({
             ["quality", "Listing scores", ""],
             ["photos", "Images", ""],
             ["versions", "Compare", ""],
+            ["verify", "Verify repairs", ""],
             ["enrich", "Enrich", ""],
             ["channels", "Channels", ""],
             ["timeline", "History", edits],
@@ -247,6 +251,9 @@ export function Studio({
           ))}
         </div>
         <div className="workspacePanel">
+          <div hidden={view !== "verify"}>
+            <Verification rows={checked.rows} history={history} onChecksChanged={onChecksChanged} />
+          </div>
           <div hidden={view !== "versions"}>
             <Versions
               active={view === "versions"}

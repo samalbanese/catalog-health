@@ -35,6 +35,8 @@ export function Intro({ busy, onFile, onSample }: Props) {
         <a className="serviceLink" href="#consulting">
           See a sample audit and work with Sam
         </a>
+        <br />
+        <a href="?verify">Resume a saved repair check</a>
       </div>
 
       <Lattice />

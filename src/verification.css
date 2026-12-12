@@ -1,0 +1,135 @@
+.studio .verify fieldset,
+.verify fieldset {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.verify {
+  overflow-wrap: anywhere;
+  color: #162748;
+  min-width: 0;
+}
+.verify :is(form, .verifyGrid section, details) {
+  padding: 16px;
+  border: 1px solid #cad4ea;
+  border-radius: 10px;
+  margin: 12px 0;
+  background: white;
+}
+.verify h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.verify :is(label, small) {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  color: #405174;
+}
+.verify :is(input, select) {
+  display: block;
+  margin: 6px 0 10px;
+  padding: 9px;
+  font: inherit;
+  background: white;
+  color: #162748;
+  border: 1px solid #8494b3;
+  border-radius: 6px;
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.verifyGrid,
+.verifyStats,
+.verifyValues {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+}
+.verifyLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.verifyLine > *,
+.verifyGrid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.verifyStats,
+.verifyValues {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+}
+.verifyStats button,
+.verifyValues div {
+  padding: 12px;
+  background: #f3f6ff;
+  color: #18325c;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  text-align: left;
+}
+.verifyStats button[aria-pressed="true"] {
+  color: white;
+  background: #2149bd;
+}
+.verifyStats strong {
+  display: block;
+  font-size: 24px;
+}
+.verify summary,
+.verify button {
+  cursor: pointer;
+}
+.verifyValues small {
+  margin-bottom: 8px;
+}
+.verdict {
+  display: inline-block;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 13px;
+  font-weight: 650;
+  background: #eef1f8;
+  margin-right: 5px;
+}
+.vMatched {
+  background: #cefae9;
+  color: #005436;
+}
+.vConflict,
+.verify [role="alert"] {
+  background: #ffebe6;
+  color: #911f0b;
+}
+.vOriginal {
+  background: #fff1c9;
+  color: #724609;
+}
+@media (max-width: 1180px) {
+  .studio .modes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .studio .modes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .studio .modes button:last-child {
+    grid-column: auto;
+    flex-direction: column;
+  }
+  .verifyStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .verifyStats button:first-child {
+    grid-column: 1/-1;
+  }
+}
