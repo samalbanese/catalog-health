@@ -22,7 +22,7 @@ export function Summary({ report, fileName, checkMs, onExport, exportCount, onRe
           ) : (
             <>
               {plural(report.issues.length, "problem", "problems")} across{" "}
-              {plural(report.rowCount, "row", "rows")}. <em>Here's where they are.</em>
+              {plural(report.rowCount, "row", "rows")}.
             </>
           )}
         </h1>
@@ -31,6 +31,21 @@ export function Summary({ report, fileName, checkMs, onExport, exportCount, onRe
       <div className="spec">
         <div className="spec-score" aria-label={`Catalog health ${report.score} out of 100`}>
           <span className="spec-key mono">Catalog health</span>
+          <svg aria-hidden="true" width="58" height="58" viewBox="0 0 60 60">
+            <circle cx="30" cy="30" r="25" fill="none" stroke="#344772" strokeWidth="6" />
+            <circle
+              transform="rotate(-90 30 30)"
+              cx="30"
+              cy="30"
+              r="25"
+              fill="none"
+              stroke="#9cf9d7"
+              strokeLinecap="round"
+              strokeWidth="6"
+              pathLength="100"
+              strokeDasharray={report.score + " 100"}
+            />
+          </svg>
           <span className="score-figure">
             {report.score}
             <small>/100</small>
@@ -67,7 +82,10 @@ export function Summary({ report, fileName, checkMs, onExport, exportCount, onRe
       <CatalogStrip report={report} />
 
       <div className="row-actions">
-        <button type="button" className="btn btn-primary" onClick={onExport} disabled={exportCount === 0}>
+        <a className="btn btn-primary" href="#repairs">
+          Review repairs ↓
+        </a>{" "}
+        <button type="button" className="btn" onClick={onExport} disabled={exportCount === 0}>
           Export fix list <span className="mono btn-sub">{plural(exportCount, "issue", "issues")} · CSV</span>
         </button>
         <button type="button" className="btn" onClick={onReset}>

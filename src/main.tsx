@@ -5,6 +5,11 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import { App } from "./App";
 import "./styles.css";
+import "./studio.css";
+import "./explorer.css";
+import "./operations.css";
+import "./precision.css";
+import "./quality.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
