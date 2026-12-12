@@ -7,14 +7,14 @@ const HEADER = ["sku", "row", "severity", "field", "problem", "suggested_fix"];
  * A leading apostrophe makes Excel and Sheets show the cell as plain text.
  */
 function neutralize(cell: string): string {
-  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return /^(?:[\t\r\n]|[\s\uFEFF]*[=+@-])/.test(cell) ? `'${cell}` : cell;
 }
 
 function quote(cell: string): string {
   return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
-function encode(cell: string): string {
+export function encode(cell: string): string {
   return quote(neutralize(cell));
 }
 

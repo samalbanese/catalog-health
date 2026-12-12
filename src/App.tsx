@@ -1,3 +1,7 @@
+import { Consulting } from "./ui/Consulting";
+import { baseline, type Baseline } from "./audit";
+import { Studio } from "./ui/Studio";
+import type { Change } from "./repairs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exampleRules, type Issue, type RuleSet, type Severity } from "@samalbanese/catalog-rules";
 import { createChecker } from "./parse/client";
@@ -21,6 +25,7 @@ type Phase =
   | { kind: "error"; message: string };
 
 interface Result {
+  original: Baseline;
   fileName: string;
   mapping: Mapping;
   checked: Checked;
@@ -29,11 +34,60 @@ interface Result {
 }
 
 export function App() {
+  const auditFirst =
+    new URLSearchParams(location.search).has("audit") || !!document.querySelector('meta[name="studio-film"]');
   const checker = useRef<ReturnType<typeof createChecker> | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [rules, setRules] = useState<RuleSet>(exampleRules);
   const [result, setResult] = useState<Result | null>(null);
   const [filters, setFilters] = useState<FilterState>(ALL_FILTERS);
+  const [history, setHistory] = useState<Change[][]>([]);
+  const [future, setFuture] = useState<Change[][]>([]);
+  const [pending, setPending] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!dirty && !history.length) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, history.length]);
+  const [failure, setFailure] = useState("");
+  async function update(next: Change[][], redo: Change[][]) {
+    if (!result || pending) return;
+    const id = ++request.current;
+    setPending(true);
+    setFailure("");
+    try {
+      const checked = await getChecker().check(result.mapping, rulesNow.current, next.flat());
+      if (id !== request.current) return;
+      setHistory(next);
+      setFuture(redo);
+      setResult({ ...result, checked });
+    } catch {
+      if (id === request.current)
+        setFailure("Could not recheck this edit. Your previous version is still active.");
+    } finally {
+      if (id === request.current) setPending(false);
+    }
+  }
+  async function exportCopy() {
+    if (!result || pending) return;
+    const id = request.current;
+    setPending(true);
+    setFailure("");
+    try {
+      const text = await getChecker().exportCsv(history.flat());
+      if (id === request.current)
+        downloadText(result.fileName.replace(/\.[^.]+$/, "") + "-reviewed.csv", text, "text/csv");
+    } catch {
+      if (id === request.current) setFailure("Export failed. Try again with a smaller file.");
+    } finally {
+      if (id === request.current) setPending(false);
+    }
+  }
   const heading = useRef<HTMLDivElement>(null);
   // Each load, check, and reset takes a new number; a reply that arrives after a newer request
   // started is dropped, so starting over never brings back an old result.
@@ -48,8 +102,14 @@ export function App() {
     return checker.current;
   }
 
-  async function openFile(file: File) {
+  const demo = useRef(false);
+  async function openFile(file: File, jacket = false) {
+    demo.current = jacket;
     const id = ++request.current;
+    setHistory([]);
+    setFuture([]);
+    setFailure("");
+    setPending(false);
     setResult(null);
     setPhase({ kind: "working", message: `Reading ${file.name}` });
     try {
@@ -68,20 +128,32 @@ export function App() {
     setPhase({ kind: "working", message: `Checking ${fileName}` });
     try {
       const used = rulesNow.current;
-      const checked = await getChecker().check(mapping, used);
+      const checked = await getChecker().check(mapping, used, history.flat());
+      if (id !== request.current) return;
+      const original = baseline(
+        history.length ? (await getChecker().check(mapping, used)).report : checked.report,
+      );
       if (id !== request.current) return;
       // Rules applied while this check ran: check again so the report matches the editor.
       if (used !== rulesNow.current) return runCheck(fileName, mapping, parseMs);
-      setResult({ fileName, mapping, checked, parseMs });
+      setResult({ fileName, mapping, checked, parseMs, original });
       setFilters(ALL_FILTERS);
       setPhase({ kind: "results" });
-      requestAnimationFrame(() => heading.current?.querySelector("h1")?.focus());
+      requestAnimationFrame(() => {
+        if (demo.current) {
+          const el = heading.current?.querySelector<HTMLElement>(".quality h3");
+          el?.focus();
+          el?.scrollIntoView({ block: "start" });
+        } else heading.current?.querySelector("h1")?.focus();
+      });
     } catch (e) {
       if (id === request.current) setPhase({ kind: "error", message: (e as Error).message });
     }
   }
 
   function applyRules(next: RuleSet) {
+    if (dirty && !window.confirm("Discard pending edits and change rules?")) return;
+    setPending(false);
     rulesNow.current = next;
     setRules(next);
     // A file still loading has no result yet; its check reads the new rules when it starts.
@@ -89,7 +161,11 @@ export function App() {
   }
 
   function reset() {
+    if (dirty && !window.confirm("Discard pending edits and close this catalog?")) return;
     request.current++;
+    setPending(false);
+    setHistory([]);
+    setFuture([]);
     setResult(null);
     setPhase({ kind: "idle" });
     // The control that started over is gone; put focus on the start screen's heading.
@@ -139,9 +215,10 @@ export function App() {
       </a>
       <header className="mast">
         <a className="mark" href="/" onClick={(e) => (e.preventDefault(), reset())}>
-          Catalog Health Checker
+          Marketplace Operations Studio
         </a>
         <nav aria-label="Page">
+          <span className="localFlag">Local only</span>
           <a href="#how-it-checks">How it checks</a>
           <a href="https://github.com/samalbanese/catalog-health">Source ↗</a>
         </nav>
@@ -149,7 +226,12 @@ export function App() {
 
       <main id="main" tabIndex={-1}>
         {(phase.kind === "idle" || phase.kind === "working" || phase.kind === "error") && !showResults && (
-          <Intro busy={busy} onFile={openFile} onSample={() => openFile(sampleFile())} />
+          <>
+            {" "}
+            {auditFirst && <Consulting busy={busy} sample={() => openFile(sampleFile(), true)} />}
+            <Intro busy={busy} onFile={openFile} onSample={() => openFile(sampleFile())} />
+            {!auditFirst && <Consulting busy={busy} sample={() => openFile(sampleFile(), true)} />}
+          </>
         )}
 
         <div className="status" role="status" aria-live="polite">
@@ -188,6 +270,24 @@ export function App() {
                 )
               }
               onReset={reset}
+            />
+            <Studio
+              jacket={demo.current}
+              dirty={dirty}
+              setDirty={setDirty}
+              original={result.original}
+              ruleLabel={rules.label}
+              fileName={result.fileName}
+              checked={result.checked}
+              mapping={result.mapping}
+              history={history}
+              pending={pending}
+              failure={failure}
+              apply={(batch) => update([...history, batch], [])}
+              undo={() => update(history.slice(0, -1), [history[history.length - 1], ...future])}
+              canRedo={future.length > 0}
+              redo={() => update([...history, future[0]], future.slice(1))}
+              download={exportCopy}
             />
             {result.checked.report.issues.length > 0 && (
               <section className="problems" aria-labelledby="problems-title">

@@ -49,10 +49,11 @@ export function HowItChecks({ rules, onApply }: Props) {
   return (
     <section className="how" id="how-it-checks" aria-labelledby="how-title">
       <h2 id="how-title">
-        How it checks. <em>No AI, just rules you can read.</em>
+        How it checks. <em>Rules you can inspect.</em>
       </h2>
       <p className="lede">
-        Every check is a plain rule that runs on your computer, so the same file always gets the same result.
+        The score uses the rules below. Image checks and optional model suggestions run separately in your
+        browser. Only approved edits change the catalog.
       </p>
 
       <div className="how-grid">

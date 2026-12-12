@@ -1,3 +1,4 @@
+import { patched, catalogCsv } from "../repairs.ts";
 // Runs in a Web Worker so a 70,000-row file never freezes the page.
 // The file stays in memory here; nothing is sent anywhere.
 import { runChecks } from "@samalbanese/catalog-rules";
@@ -28,7 +29,7 @@ function isBlank(row: string[]): boolean {
   return row.every((c) => String(c ?? "").trim() === "");
 }
 
-function load(name: string, bytes: ArrayBuffer): FromWorker {
+function load(name: string, bytes: ArrayBuffer, template = false): FromWorker {
   const started = performance.now();
   table = null;
   const result = readTable(name, bytes);
@@ -43,7 +44,7 @@ function load(name: string, bytes: ArrayBuffer): FromWorker {
     rowCount += 1;
     if (preview.length < 5) preview.push(result.table[i]);
   }
-  if (rowCount === 0) return { type: "error", message: NO_ROWS };
+  if (rowCount === 0 && !template) return { type: "error", message: NO_ROWS };
 
   table = result.table;
   const detection = detectMapping(headers);
@@ -62,7 +63,7 @@ function load(name: string, bytes: ArrayBuffer): FromWorker {
 function check(message: Extract<ToWorker, { type: "check" }>): FromWorker {
   if (!table) return { type: "error", message: NOT_LOADED };
   const started = performance.now();
-  const rows = toRows(table, headerRow, message.mapping);
+  const rows = toRows(patched(table, message.changes), headerRow, message.mapping);
   const report = runChecks(rows, message.rules);
   return { type: "report", report, rows, checkMs: performance.now() - started };
 }
@@ -71,7 +72,14 @@ scope.onmessage = (event) => {
   const message = event.data;
   let reply: FromWorker;
   try {
-    reply = message.type === "load" ? load(message.name, message.bytes) : check(message);
+    reply =
+      message.type === "load"
+        ? load(message.name, message.bytes, message.template)
+        : message.type === "export"
+          ? table
+            ? { type: "csv", text: catalogCsv(patched(table, message.changes)) }
+            : { type: "error", message: NOT_LOADED }
+          : check(message);
   } catch (err) {
     const fallback = message.type === "load" ? LOAD_FAILED : CHECK_FAILED;
     reply = { type: "error", message: err instanceof FileError ? err.message : fallback };

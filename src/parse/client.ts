@@ -1,3 +1,4 @@
+import type { Change } from "../repairs";
 import type { RuleSet } from "@samalbanese/catalog-rules";
 import type { Mapping } from "./headers.ts";
 import type { FromWorker, ToWorker } from "./protocol.ts";
@@ -6,8 +7,9 @@ export type Loaded = Extract<FromWorker, { type: "loaded" }>;
 export type Checked = Extract<FromWorker, { type: "report" }>;
 
 export interface Checker {
-  load(file: File): Promise<Loaded>;
-  check(mapping: Mapping, rules: RuleSet): Promise<Checked>;
+  load(file: File, template?: boolean): Promise<Loaded>;
+  check(mapping: Mapping, rules: RuleSet, changes?: Change[]): Promise<Checked>;
+  exportCsv(changes: Change[]): Promise<string>;
   dispose(): void;
 }
 
@@ -70,14 +72,17 @@ export function createChecker(): Checker {
   }
 
   return {
-    load(file) {
+    load(file, template = false) {
       return send(async () => {
         const bytes = await file.arrayBuffer();
-        return { message: { type: "load", name: file.name, bytes }, transfer: [bytes] };
+        return { message: { type: "load", name: file.name, bytes, template }, transfer: [bytes] };
       }, "loaded");
     },
-    check(mapping, rules) {
-      return send(async () => ({ message: { type: "check", mapping, rules } }), "report");
+    async exportCsv(changes) {
+      return (await send(async () => ({ message: { type: "export", changes } }), "csv")).text;
+    },
+    check(mapping, rules, changes = []) {
+      return send(async () => ({ message: { type: "check", mapping, rules, changes } }), "report");
     },
     dispose() {
       disposed = true;

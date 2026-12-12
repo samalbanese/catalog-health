@@ -1,3 +1,4 @@
+import { Lattice } from "./Identity";
 import { useRef, useState, type DragEvent } from "react";
 import { downloadSample } from "../sample";
 
@@ -21,16 +22,22 @@ export function Intro({ busy, onFile, onSample }: Props) {
   return (
     <section className="intro" aria-labelledby="intro-title">
       <div className="intro-copy">
-        <p className="dateline mono">Free · open source · runs in your browser</p>
+        <p className="dateline mono">CATALOG HEALTH / WORKSPACE</p>
         <h1 id="intro-title" tabIndex={-1}>
-          Find what's broken in a product catalog <em>before a marketplace does.</em>
+          Find the errors.
+          <br />
+          <em>Fix the feed.</em>
         </h1>
         <p className="lede">
-          Drop in a marketplace product file. Every row is checked for broken variation families, missing
-          attributes, duplicates, and title and bullet problems, then you get a score and a fix list.
+          Trace broken variations, duplicate SKUs and missing product data. Review repairs in batches and
+          export a corrected catalog.
         </p>
+        <a className="serviceLink" href="#consulting">
+          See a sample audit and work with Sam
+        </a>
       </div>
 
+      <Lattice />
       <div
         className={`drop${over ? " is-over" : ""}`}
         onDragOver={(e) => {
