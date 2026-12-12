@@ -1,6 +1,7 @@
 import { Consulting } from "./ui/Consulting";
 import { baseline, type Baseline } from "./audit";
 import { Studio } from "./ui/Studio";
+import { Verification } from "./ui/Verification";
 import type { Change } from "./repairs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exampleRules, type Issue, type RuleSet, type Severity } from "@samalbanese/catalog-rules";
@@ -45,6 +46,7 @@ export function App() {
   const [future, setFuture] = useState<Change[][]>([]);
   const [pending, setPending] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [unsavedChecks, setUnsavedChecks] = useState(false);
   useEffect(() => {
     if (!dirty && !history.length) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -152,6 +154,7 @@ export function App() {
   }
 
   function applyRules(next: RuleSet) {
+    if (unsavedChecks && !window.confirm("Discard unsaved verification history and change rules?")) return;
     if (dirty && !window.confirm("Discard pending edits and change rules?")) return;
     setPending(false);
     rulesNow.current = next;
@@ -161,6 +164,8 @@ export function App() {
   }
 
   function reset() {
+    if (unsavedChecks && !window.confirm("Discard unsaved verification history and close this catalog?"))
+      return;
     if (dirty && !window.confirm("Discard pending edits and close this catalog?")) return;
     request.current++;
     setPending(false);
@@ -207,6 +212,14 @@ export function App() {
 
   const busy = phase.kind === "working";
   const showResults = phase.kind === "results" && result;
+  if (new URLSearchParams(location.search).has("verify"))
+    return (
+      <main id="main">
+        <a href={location.pathname}>Back to Studio</a>
+        <h1>Repair history</h1>
+        <Verification rows={[]} history={[]} standalone />
+      </main>
+    );
 
   return (
     <>
@@ -272,6 +285,7 @@ export function App() {
               onReset={reset}
             />
             <Studio
+              onChecksChanged={setUnsavedChecks}
               jacket={demo.current}
               dirty={dirty}
               setDirty={setDirty}

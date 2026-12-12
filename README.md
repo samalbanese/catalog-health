@@ -21,6 +21,14 @@ Search issues by SKU, row or problem to edit mapped fields manually. Each action
 
 The export keeps the parsed sheet's values, including template rows and unmapped columns. It does not retain other workbook tabs, formulas or formatting. Spreadsheet formula prefixes are escaped with an apostrophe. Review identifiers as text on import to preserve leading zeros.
 
+## Verify repairs
+
+After applying edits, open **Verify repairs**, enter the client, channel and locale, and save a private JSON record. It freezes the net changes at that point. Keep the reviewed CSV separately. From the home page, **Resume a saved repair check** reopens the record without the original catalog. **Try the Westbrook replay** demonstrates a previously matched color changing during feed transformation.
+
+Supply the next channel export and its local capture time. Optionally add supplier and transformed files from the same cycle. Confirm the scope and timing yourself. Studio compares trimmed, case-sensitive SKUs and mapped fields, requiring the same external ID when available in the record (except when checking that ID itself). Missing evidence stays unverified. A blank cell counts as an observed value. A match describes that export only. Suggested owners are leads for investigation.
+
+Save updated history before leaving. The unencrypted record contains product data, has a 16 MiB limit and stays on your device. The counts-only download omits identifiers and values. Checks are manual and never write back to a channel.
+
 ## Explore a catalog
 
 1. Open **Family map** to find a group by SKU, size or title. Each tile shows the issue count and the highest severity in the group. Select a variant to read its findings.

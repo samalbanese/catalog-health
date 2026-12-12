@@ -10,6 +10,7 @@ import "./explorer.css";
 import "./operations.css";
 import "./precision.css";
 import "./quality.css";
+import "./verification.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
