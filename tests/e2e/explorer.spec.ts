@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 test("inspect a family, stage selected values, audit and undo", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByText("Try the sample catalog").click();
   const desk = page.locator(".studio");
   const click = (name: RegExp) => desk.getByRole("button", { name }).click();
@@ -38,7 +38,7 @@ test("inspect a family, stage selected values, audit and undo", async ({ page })
 });
 test("mobile map, sheet and audit fit and expose accessible controls", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByText("Try the sample catalog").click();
   for (const name of [/Family map/, /^Sheet/, /Images/, /Audit/]) {
     await page.locator(".studio").getByRole("button", { name }).click();
@@ -48,7 +48,7 @@ test("mobile map, sheet and audit fit and expose accessible controls", async ({ 
   }
 });
 test("local image matching and adjustable dimensions", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByText("Try the sample catalog").click();
   const desk = page.locator(".studio");
   await desk.getByRole("button", { name: /Images/ }).click();
@@ -72,7 +72,7 @@ test("local image matching and adjustable dimensions", async ({ page }) => {
   expect(readFileSync(await (await exported).path(), "utf8")).toContain("No SKU match");
 });
 test("sample image checks survive export and can be disabled", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByText("Try the sample catalog").click();
   await page
     .locator(".studio")

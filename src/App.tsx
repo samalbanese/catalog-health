@@ -34,7 +34,7 @@ interface Result {
   parseMs: number;
 }
 
-export function App() {
+export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: () => void }) {
   const auditFirst =
     new URLSearchParams(location.search).has("audit") || !!document.querySelector('meta[name="studio-film"]');
   const checker = useRef<ReturnType<typeof createChecker> | null>(null);
@@ -97,7 +97,14 @@ export function App() {
   // The rules a check should use, read when it starts rather than when the file was chosen.
   const rulesNow = useRef(rules);
 
-  useEffect(() => () => checker.current?.dispose(), []);
+  useEffect(() => {
+    if (initialFile) void openFile(initialFile);
+    return () => {
+      request.current++;
+      checker.current?.dispose();
+      checker.current = null;
+    };
+  }, [initialFile]);
 
   function getChecker() {
     checker.current ??= createChecker();
@@ -231,6 +238,23 @@ export function App() {
           Marketplace Operations Studio
         </a>
         <nav aria-label="Page">
+          {onReturn ? (
+            <button
+              className="link"
+              onClick={() => {
+                if (
+                  (dirty || unsavedChecks || history.length) &&
+                  !window.confirm("Return to title review and discard unsaved workspace changes?")
+                )
+                  return;
+                onReturn();
+              }}
+            >
+              Back to title review
+            </button>
+          ) : (
+            <a href={location.pathname}>Title review</a>
+          )}
           <span className="localFlag">Local only</span>
           <a href="#how-it-checks">How it checks</a>
           <a href="https://github.com/samalbanese/catalog-health">Source ↗</a>

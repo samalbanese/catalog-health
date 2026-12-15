@@ -2,7 +2,6 @@ import { useState } from "react";
 import { review, stages, summary } from "../verification";
 import { downloadText } from "../sample";
 import { exampleHistory } from "./Verification";
-import "./replay.css";
 
 const actions = {
   Conflict: "Compare the mapping rule with the approved color before changing the listing again.",

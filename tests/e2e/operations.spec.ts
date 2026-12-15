@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 async function load(page: Page) {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByText("Try the sample catalog").click();
   return (name: RegExp) => page.locator(".studio").getByRole("button", { name }).click();
 }

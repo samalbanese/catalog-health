@@ -3,16 +3,14 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/archivo/standard.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
-import { Replay } from "./ui/Replay";
-import { App } from "./App";
-import "./styles.css";
-import "./studio.css";
-import "./explorer.css";
-import "./operations.css";
-import "./precision.css";
-import "./quality.css";
-import "./verification.css";
+import { TitleReview } from "./review/TitleReview";
+import { Workspace } from "./Workspace";
 
+const query = new URLSearchParams(location.search);
+const workspace =
+  ["workspace", "replay", "audit", "verify"].some((k) => query.has(k)) ||
+  ["#how-it-checks", "#consulting", "#repairs", "#main"].includes(location.hash) ||
+  document.querySelector('meta[name="studio-film"]');
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{new URLSearchParams(location.search).has("replay") ? <Replay /> : <App />}</StrictMode>,
+  <StrictMode>{workspace ? <Workspace /> : <TitleReview />}</StrictMode>,
 );

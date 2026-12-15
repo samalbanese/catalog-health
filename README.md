@@ -7,7 +7,11 @@
 
 Your file is read in your browser tab and never uploaded.
 
-[Open the live app](https://catalog.samalbanese.com/)
+[Try the guided title review](https://catalog.samalbanese.com/) or [open the full workspace](https://catalog.samalbanese.com/?workspace).
+
+The homepage opens a synthetic jacket example. Choose **Watch demo** to see one review in 23 seconds. **Open CSV** scans up to 5,000 rows (5 MB, UTF-8) for titles with at least 20 characters of extra text after the color and size. It uses the same family evidence as the listing editor. Uncertain cases can be held. Download approved changes or open a separate copy in the full workspace from **Changes**. Reloading clears the review.
+
+The full workspace supports larger files, spreadsheet imports, custom column mapping, catalog checks and repair history. The [audit](https://catalog.samalbanese.com/?audit), [repair replay](https://catalog.samalbanese.com/?replay) and [saved checks](https://catalog.samalbanese.com/?verify) have direct links.
 
 ![The sample catalog loads and scores 86 out of 100 with 66 problems, a strip marks where they sit in the file, filters narrow the list to variation families, and one family opens to show a child that repeats another child's size and color](.github/demo.webp)
 
