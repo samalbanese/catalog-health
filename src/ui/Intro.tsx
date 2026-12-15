@@ -36,6 +36,8 @@ export function Intro({ busy, onFile, onSample }: Props) {
           See a sample audit and work with Sam
         </a>
         <br />
+        <a href="?replay">Trace a color change across two exports</a>
+        <br />
         <a href="?verify">Resume a saved repair check</a>
       </div>
 

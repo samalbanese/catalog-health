@@ -19,7 +19,7 @@ import {
 } from "../verification";
 import { FIELD_LABELS } from "./labels";
 
-function exampleHistory(): Ledger {
+export function exampleHistory(): Ledger {
   const day = 86400000;
   const now = Date.now();
   const ids = ["040001205677", "040016251775", "040001284863", "040001364053"];
