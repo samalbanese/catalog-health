@@ -15,7 +15,7 @@ for (const a of ANSWER_KEY) expected[CHECK_DESCRIPTIONS[a.code].severity]++;
 const total = ANSWER_KEY.length;
 
 async function loadSample(page: Page) {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByRole("button", { name: "Try the sample catalog" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /problems across/ })).toBeVisible();
 }
@@ -35,7 +35,7 @@ test("the sample catalog surfaces every planted problem", async ({ page }) => {
 });
 
 test("uploading the sample as CSV gives the same result", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByTestId("file-input").setInputFiles({
     name: "my-catalog.csv",
     mimeType: "text/csv",
@@ -67,7 +67,7 @@ test("an XLSX with a cover sheet and a three-row template header is read correct
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(template), "Template");
   const buffer = Buffer.from(XLSX.write(book, { type: "buffer", bookType: "xlsx" }));
 
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByTestId("file-input").setInputFiles({
     name: "flat-file.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -82,7 +82,7 @@ test("unclear column names open the matching step", async ({ page }) => {
     head!.replace("item_sku", "Product Code").replace("item_name", "Listing Name"),
     ...rest,
   ].join("\n");
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page
     .getByTestId("file-input")
     .setInputFiles({ name: "renamed.csv", mimeType: "text/csv", buffer: Buffer.from(renamed) });
@@ -151,7 +151,7 @@ test("the rules editor rejects bad JSON and applies good edits", async ({ page }
 for (const width of [390, 1440]) {
   test(`no accessibility violations at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
+    await page.goto("/?workspace");
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.getByRole("button", { name: "Try the sample catalog" }).click();
     await page.locator(".family h3 button").first().click();
@@ -169,7 +169,7 @@ test("a 70,000-row file is read and checked in under 3 seconds @timing", async (
   test.setTimeout(90_000);
   // Chrome's CPU throttling doesn't reach the Web Worker that does this work, so it can't
   // stand in for a slower machine here. The number reported is this machine's real time.
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByTestId("file-input").setInputFiles(LARGE);
   await expect(page.getByTestId("check-time")).toBeVisible({ timeout: 60_000 });
   const label = (await page.getByTestId("check-time").textContent())!;

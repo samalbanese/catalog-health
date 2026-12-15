@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 test("review, undo, redo and reopen the exported file", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByText("Try the sample catalog").click();
   const desk = page.locator(".studio");
   const button = (name: RegExp) => desk.getByRole("button", { name });

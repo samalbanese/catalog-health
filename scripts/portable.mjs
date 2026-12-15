@@ -8,14 +8,16 @@ const css = read(html.match(/href="(\/assets\/[^"]+\.css)"/)[1]).replace(
   /\/assets\/[\w-]+\.(woff2?)/g,
   (file, type) => "data:font/" + type + ";base64," + assets(file),
 );
-const js = script.replace(
-  /new URL\([^)]*?(\/assets\/worker-[\w-]+\.js)[^)]*?import\.meta\.url\),\{type:.module.\}/,
-  (_, path) =>
-    'URL.createObjectURL(new Blob([Uint8Array.from(atob("' +
-    Buffer.from('(()=>{"use strict";\n' + read(path) + "\n})();").toString("base64") +
-    '"),c=>c.charCodeAt(0))],{type:"text/javascript"}))',
-);
-if (js === script || css.includes("/assets/"))
+const js = script
+  .replace(/\/assets\/products-[\w-]+\.webp/g, (file) => "data:image/webp;base64," + assets(file))
+  .replace(
+    /new URL\([^)]*?(\/assets\/worker-[\w-]+\.js)[^)]*?import\.meta\.url\),\{type:.module.\}/,
+    (_, path) =>
+      'URL.createObjectURL(new Blob([Uint8Array.from(atob("' +
+      Buffer.from('(()=>{"use strict";\n' + read(path) + "\n})();").toString("base64") +
+      '"),c=>c.charCodeAt(0))],{type:"text/javascript"}))',
+  );
+if (!js.includes("URL.createObjectURL(new Blob([Uint8Array") || css.includes("/assets/"))
   throw Error("Vite asset layout changed. Check worker and font paths.");
 const page = html
   .replace(

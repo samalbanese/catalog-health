@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 test("client example audit and opt-in inquiry work on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.locator(".serviceLink").click();
   await page.getByLabel("First priority").selectOption("Feed errors");
   expect(decodeURIComponent((await page.locator(".briefFields a").getAttribute("href")) ?? "")).toContain(
@@ -18,7 +18,7 @@ test("client example audit and opt-in inquiry work on mobile", async ({ page }) 
   ).toEqual([]);
 });
 test("filter, score, preview, approve, undo and export a title", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?workspace");
   await page.getByText("Review this jacket").click();
   await expect(page.getByLabel("Find listing")).toHaveValue("WB-1009-CBL-S");
   await page.getByLabel("Find listing").fill("WB-1009-CBL-S");
