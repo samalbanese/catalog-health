@@ -1,0 +1,254 @@
+.replay {
+  max-width: 1160px;
+  padding: 24px clamp(16px, 4vw, 48px) 56px;
+  margin: auto;
+  color: var(--ink);
+}
+.replayTop,
+.replay header,
+.replay .controls,
+.skuLine,
+.ledger,
+.nextStep {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.replayTop {
+  font-size: 14px;
+  font-weight: 650;
+  border-bottom: 1px solid #bfcee9;
+  padding-bottom: 20px;
+}
+.replayTop span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.replay header {
+  margin: 36px 0 30px;
+  align-items: end;
+}
+.replay header h1 {
+  font-size: clamp(38px, 5.1vw, 72px);
+  letter-spacing: -0.055em;
+  line-height: 0.97;
+}
+.replay h1 em {
+  color: #2b50d3;
+}
+.replay header p {
+  max-width: 345px;
+  font-size: 19px;
+  color: var(--muted);
+}
+.replay .lab {
+  background: var(--night);
+  color: white;
+  padding: clamp(16px, 2.6vw, 36px);
+  border-radius: 18px;
+  box-shadow: 0 16px 42px #142e6421;
+}
+.replay [role="group"] {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.replay button,
+.nextStep a {
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  font: 650 16px/1.2 var(--sans);
+  padding: 12px 16px;
+  border: 1px solid #627398;
+  border-radius: 7px;
+  min-width: 44px;
+  text-decoration: none;
+}
+.replay button[aria-pressed="true"] {
+  color: var(--night);
+  background: #c0d4ff;
+  border-color: #c0d4ff;
+}
+.replay .lab button:hover {
+  border-color: white;
+}
+.replay .lab button:focus-visible {
+  outline-color: #ffb178;
+}
+.skuLine {
+  margin: 24px 0 16px;
+  color: #d7e3ff;
+  font-size: 16px;
+}
+.skuLine b {
+  color: white;
+}
+.routeStrip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.routeStrip > div {
+  position: relative;
+  padding: 20px 8%;
+  background: #192e55;
+  border-radius: 10px;
+  border-top: 4px solid #95b3ff;
+}
+.routeStrip small {
+  display: block;
+  font-size: 16px;
+  font-weight: 550;
+  color: #d4e4ff;
+}
+.routeStrip strong {
+  display: block;
+  font-size: clamp(26px, 3.5vw, 48px);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.routeStrip .delta {
+  background: #47292c;
+  border-color: #ffab76;
+  color: #ffbf94;
+}
+.routeStrip .delta small {
+  color: #ffe4ce;
+}
+.routeStrip .ok {
+  border-color: #70ebc9;
+  color: #94f6d8;
+}
+.routeStrip .gap {
+  border-color: #8396c1;
+  color: #bdcbe9;
+}
+.finding {
+  margin: 22px 0;
+}
+.finding b {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+.finding span {
+  display: inline-block;
+  font-size: 15px;
+  color: #bbd1ff;
+  margin-left: 10px;
+}
+.finding p {
+  margin-top: 5px;
+  color: #e7eeff;
+  max-width: 75ch;
+}
+.ledger {
+  border-top: 1px solid #435577;
+  padding-top: 18px;
+  font-size: 15px;
+  color: #c0d4ff;
+}
+.ledger b {
+  color: white;
+  font-size: 21px;
+}
+.ledger button {
+  font-size: 14px;
+}
+.replay .limit {
+  margin: 18px 0 30px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.nextStep {
+  background: white;
+  border: 1px solid #cdd9ee;
+  padding: clamp(17px, 2.4vw, 32px);
+  border-radius: 14px;
+}
+.nextStep h2 {
+  font-size: clamp(24px, 2.4vw, 34px);
+}
+.nextStep p {
+  margin-top: 10px;
+  color: var(--muted);
+  max-width: 66ch;
+  font-size: 16px;
+}
+.nextStep div:first-child {
+  flex: 1 1 380px;
+}
+.nextStep div:last-child {
+  display: grid;
+  gap: 9px;
+}
+.nextStep a:first-child {
+  background: #244ee6;
+  color: white;
+  border-color: #244ee6;
+}
+.nextStep a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 760px) {
+  .replay header {
+    margin: 24px 0;
+  }
+  .replay header p {
+    font-size: 16px;
+  }
+  .replay .controls,
+  .skuLine,
+  .ledger {
+    gap: 9px;
+  }
+  .replay button {
+    padding: 11px 10px;
+    font-size: 14px;
+  }
+  .skuLine {
+    font-size: 14px;
+    margin: 15px 0;
+  }
+  .routeStrip {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .routeStrip > div {
+    padding: 10px 13px;
+    border-top: 0;
+    border-left: 4px solid;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .routeStrip strong {
+    font-size: 23px;
+  }
+  .routeStrip small {
+    font-size: 14px;
+  }
+  .finding {
+    margin: 14px 0;
+    font-size: 16px;
+  }
+  .finding span {
+    display: block;
+    margin: 0;
+  }
+  .ledger {
+    justify-content: flex-start;
+    gap: 8px 16px;
+  }
+  .ledger span {
+    font-size: 14px;
+  }
+  .ledger b {
+    font-size: 16px;
+  }
+}
