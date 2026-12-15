@@ -42,26 +42,48 @@ export function Lattice() {
           <stop stopColor="#7494ff" />
           <stop offset="1" stopColor="#2529ba" />
         </linearGradient>
+        <radialGradient id="studio-light">
+          <stop stopColor="#405cc5" stopOpacity=".72" />
+          <stop offset=".63" stopColor="#254698" stopOpacity=".36" />
+          <stop offset="1" stopColor="#254698" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="studio-fade">
+          <stop offset=".62" stopColor="white" />
+          <stop offset="1" stopColor="white" stopOpacity="0" />
+        </radialGradient>
+        <mask id="studio-field">
+          <ellipse cx="310" cy="220" rx="310" ry="220" fill="url(#studio-fade)" />
+        </mask>
+        <pattern id="studio-grid" width="68" height="34" patternUnits="userSpaceOnUse" x="4" y="5">
+          <path d="M0 0L68 34M0 34L68 0" stroke="#6282dd" strokeOpacity=".35" />
+          <circle cx="34" cy="17" r="1.6" fill="#8bacff" />
+        </pattern>
       </defs>
-      <g stroke="#455689" opacity=".55">
-        {Array.from({ length: 23 }, (_, i) => (
-          <g key={i}>
-            <path d={`M${i * 34 - 460} 0l900 450M${i * 34 - 60} 440l900 -450`} />
-          </g>
+      <ellipse cx="310" cy="220" rx="310" ry="220" fill="url(#studio-light)" />
+      <g mask="url(#studio-field)">
+        <path d="M0 0H620V440H0Z" fill="url(#studio-grid)" />
+        {Array.from({ length: 8 }, (_, i) => (
+          <path
+            key={i}
+            className="flow"
+            style={{ animationDelay: -i * 0.6 + "s" }}
+            stroke="#a9ceff"
+            strokeWidth="2"
+            strokeDasharray="11 167"
+            d={`M-64 ${243 + i * 68}l900 -450`}
+          />
         ))}
       </g>
-      {Array.from({ length: 13 }, (_, i) => (
-        <path
-          key={i}
-          className="flow"
-          style={{ animationDelay: -i * 0.3 + "s" }}
-          stroke="#98aaff"
-          strokeWidth="1.5"
-          strokeDasharray="4 85"
-          d={`M${-240 + i * 66} 430l900 -450`}
-        />
-      ))}
-      <g transform="translate(318,90)">
+      <g transform="translate(310,243)">
+        <path d="M-288 19L0 163 288 19 0 -125Z" fill="#08102a" />
+        <path d="M-288 0L0 144V161L-288 17Z" fill="#20377c" />
+        <path d="M288 0L0 144V161L288 17Z" fill="#111f57" />
+        <path d="M-288 9L0 153 288 9" stroke="#719aff" strokeWidth="2" />
+        <path d="M-288 0L0 144 288 0 0 -144Z" fill="#152556" stroke="#94baff" strokeWidth="2" />
+        <path d="M-278 0L0 139 278 0 0 -139Z" stroke="#405ed2" />
+        <path d="M-250 28L-222 42M222 42L250 28" stroke="#96f3d1" strokeWidth="3" />
+      </g>
+      <g transform="translate(310,76)">
         {Array.from({ length: 64 }, (_, i) => {
           const u = i % 8,
             v = i >> 3,
