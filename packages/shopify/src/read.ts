@@ -54,7 +54,7 @@ export function amount(text: string): number | null {
   if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replaceAll(",", "");
   else if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s)) s = s.replaceAll(".", "").replace(",", ".");
   else if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(",", ".");
-  return /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : null;
+  return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s) ? Number(s) : null;
 }
 
 const ENTITIES: Record<string, string> = {
@@ -123,9 +123,12 @@ export function readExports(files: SourceFile[]): Shop {
     otherStatus: 0,
     cutOff: 0,
     repeated: 0,
+    repeatedRows: 0,
   };
   const drafts: Draft[] = [];
   const byHandle = new Map<string, Draft>();
+  /** The rows of the files read so far, by header, to spot one part of a split export dropped in twice. */
+  const earlier = new Map<string, Set<string>>();
 
   files.forEach((source, file) => {
     const headerRow = source.table.findIndex((row) => !isBlank(row));
@@ -133,6 +136,10 @@ export function readExports(files: SourceFile[]): Shop {
     const { at, headers } = columnsOf(source, headerRow);
     shop.files.push({ name: source.name, headers });
     const repeats = new Set<string>();
+    const header = JSON.stringify(source.table[headerRow]);
+    const before = earlier.get(header) ?? new Set<string>();
+    earlier.set(header, before);
+    const rows = new Set<string>();
     let last: Draft | null = null;
 
     for (let i = headerRow + 1; i < source.table.length; i++) {
@@ -156,6 +163,13 @@ export function readExports(files: SourceFile[]): Shop {
         shop.repeated++;
         continue;
       }
+      // The same row as in an earlier copy of this export. Twice in one file is a real mistake and stays.
+      const signature = JSON.stringify(cells);
+      if (before.has(signature)) {
+        shop.repeatedRows++;
+        continue;
+      }
+      rows.add(signature);
       // The files can arrive in any order, so the rest of a product may come before its title row.
       if (!product || (title && !product.title)) {
         const html = raw("description");
@@ -211,8 +225,16 @@ export function readExports(files: SourceFile[]): Shop {
         gramsText: get("grams"),
         ships: !no(get("ships")),
       };
-      // An extra-image row leaves every one of these blank.
-      if (options.length || variant.priceText || variant.sku || variant.barcode)
+      // An extra-image row leaves every one of these blank. A blank price alone doesn't make it one.
+      if (
+        options.length ||
+        variant.priceText ||
+        variant.sku ||
+        variant.barcode ||
+        variant.compareAtText ||
+        variant.gramsText ||
+        get("ships")
+      )
         product.variants.push(variant);
       else if (product.row === row && product.file === file) product.spare = variant;
 
@@ -220,6 +242,7 @@ export function readExports(files: SourceFile[]): Shop {
       if (get("imageSrc") || get("variantImage")) product.hasImage = true;
       last = product;
     }
+    for (const signature of rows) before.add(signature);
   });
 
   for (const { status, spare, ...product } of drafts) {

@@ -14,7 +14,7 @@ export const CHECKS: Record<Code, CheckInfo> = {
     severity: "money",
     why: "A slipped decimal sells a 48.00 item for 4.80, or hides it behind a price of 480.00.",
     fix: "Open the product, compare the variant with its siblings and correct the price.",
-    fine: "Bigger packs and larger sizes. Those are skipped when the weight or the option name explains the gap. With only two or three variants, a price is reported only when it is ten or a hundred times out.",
+    fine: "Bigger packs and larger sizes. Those are skipped when the weight or the option name explains the gap. With only three variants, a price is reported only when it is ten or a hundred times out. Two variants are never reported here, since neither can be called the wrong one.",
   },
   "shared-sku": {
     title: "Same SKU on different products",

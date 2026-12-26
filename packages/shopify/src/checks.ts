@@ -167,10 +167,10 @@ const pricedApart =
       const odd = far.filter((v) => {
         const slip = slipped(v);
         if (!slip && !agreed) return false;
-        if ((slip || v.price! < usual / 6) !== (code === "price-outlier")) return false;
+        // With two variants nothing says which one slipped, so even a tenfold gap is only worth a look.
+        if ((!pair && (slip || v.price! < usual / 6)) !== (code === "price-outlier")) return false;
         if (v.options.some((o) => FREEBIE.test(o)) || isPack(v) || normal.every(isPack)) return false;
         if (sizeGap(v, normal, v.price! > usual) >= (slip ? 5 : 2)) return false;
-        if (slip) return true;
         // Marked down on purpose: it still shows an old price that its siblings don't share.
         if (
           v.price! < usual &&
@@ -179,6 +179,7 @@ const pricedApart =
           !normal.some((n) => n.compareAt === v.compareAt)
         )
           return false;
+        if (slip) return true;
         // Every "Gold" costing more than every other finish is a price tier, not a typo.
         return !v.options.some(
           (o, i) =>
@@ -189,10 +190,20 @@ const pricedApart =
       if (!odd.length) continue;
       const usualText = normal.find((v) => v.price === usual)!.priceText;
       const oddText = listed([...new Set(odd.map((v) => v.priceText))]);
-      const slip = odd.every(slipped);
-      const hint = slip ? " That looks like a decimal point in the wrong place." : "";
-      // After a slip, the sibling with the same digits is the price that was meant.
-      const meant = slip ? normal.find((n) => decimalSlip(odd[0].price!, n.price!))!.priceText : usualText;
+      const hint = !pair && odd.every(slipped) ? " That looks like a decimal point in the wrong place." : "";
+      // After a slip, the sibling with the same digits is the price that was meant. If the siblings
+      // don't agree on one, or none matches, no price is named.
+      const meant = odd.map((v) => {
+        if (!slipped(v)) return usualText;
+        const same = normal.filter((n) => decimalSlip(v.price!, n.price!));
+        return same.every((n) => n.price === same[0].price) ? same[0].priceText : "";
+      });
+      const named = odd.map((v, i) => `${v.label ? `“${v.label}”` : `row ${v.row}`} to ${meant[i]}`);
+      const change = meant.some((m) => !m)
+        ? `Compare ${odd.length === 1 ? "it" : "them"} with the other variants and correct the price.`
+        : meant.every((m) => m === meant[0])
+          ? `If ${odd.length === 1 ? "it" : "they"} should match the others, change the price to ${meant[0]}.`
+          : `If they should match the others, change ${listed(named, odd.length)}.`;
       findings.push(
         pair
           ? finding(
@@ -208,7 +219,7 @@ const pricedApart =
               `${subject(p, odd, "is", "are")} priced at ${oddText}. The others sit around ${usualText}.${hint}`,
               code === "price-gap"
                 ? "Correct the price if this is a mistake. If the gap is on purpose, leave it."
-                : `If ${odd.length === 1 ? "it" : "they"} should match the others, change the price to ${meant}.`,
+                : change,
               odd.map((v) => onVariant(v, "price", v.priceText)),
             ),
       );
@@ -238,7 +249,7 @@ const unreadablePrice: Check = (shop) => {
 function firstOthers(products: Iterable<number>, self: number): number[] {
   const others: number[] = [];
   for (const i of products) {
-    if (i !== self) others.push(i);
+    if (i !== self && !others.includes(i)) others.push(i);
     if (others.length === RELATED) break;
   }
   return others;
@@ -255,23 +266,31 @@ const sharedSku: Check = (shop) => {
       else owners.set(key, new Set([p.index]));
     }
   const findings: Finding[] = [];
-  // Products that share the same SKUs share one set, or thousands of them would each build their own.
-  const sharers = new Map<string, Set<number>>();
+  // How many products share a given list of SKUs. Products with the same list share one count.
+  const sharing = new Map<string, number>();
   for (const p of shop.products) {
     const hit = p.variants.filter((v) => (owners.get(v.sku.toLowerCase())?.size ?? 0) > 1);
     if (!hit.length) continue;
     const skus = [...new Set(hit.map((v) => v.sku))];
     const key = skus.join("\n").toLowerCase();
-    let sharing = sharers.get(key);
-    if (!sharing) {
-      sharing = new Set(skus.flatMap((sku) => [...owners.get(sku.toLowerCase())!]));
-      sharers.set(key, sharing);
+    const sets = skus.map((sku) => owners.get(sku.toLowerCase())!).sort((a, b) => b.size - a.size);
+    let total = sharing.get(key);
+    if (total === undefined) {
+      // Count the biggest set once and add only what the others bring that it doesn't have.
+      const extra = new Set<number>();
+      for (const set of sets.slice(1)) for (const i of set) if (!sets[0].has(i)) extra.add(i);
+      sharing.set(key, (total = sets[0].size + extra.size));
     }
-    const others = firstOthers(sharing, p.index);
+    const others = firstOthers(
+      (function* () {
+        for (const sku of skus) yield* owners.get(sku.toLowerCase())!;
+      })(),
+      p.index,
+    );
     const names = listed(
       others.map((i) => `“${shop.products[i].title}”`),
       2,
-      sharing.size - 1,
+      total - 1,
     );
     const one = skus.length === 1;
     findings.push(
@@ -293,9 +312,14 @@ const zeroWeight: Check = (shop) => {
   let shipping = 0;
   let weightless = 0;
   for (const p of shop.products) {
-    // Without both columns we can't tell a digital product from a parcel.
-    if (p.giftCard || !has(shop, p, "ships") || !has(shop, p, "grams")) continue;
-    const ships = p.variants.filter((v) => v.ships);
+    if (p.giftCard) continue;
+    // Without both columns in the variant's own file we can't tell a digital product from a parcel.
+    const ships = p.variants.filter(
+      (v) =>
+        v.ships &&
+        shop.files[v.file].headers.ships !== undefined &&
+        shop.files[v.file].headers.grams !== undefined,
+    );
     const hit = ships.filter((v) => v.grams === 0 || v.gramsText === "");
     shipping += ships.length;
     weightless += hit.length;
@@ -367,10 +391,10 @@ const noImage: Check = (shop) => ({
 
 const COPY = /^copy of\b|\(copy\)$| - copy$/i;
 const TEST =
-  /^(tests?|testing|placeholder|asdf+)([\s_-]*(product|item|listing|title|\d+))*$|\b(test|dummy) (product|listing)\b|\bdelete (me|this)\b/i;
+  /^(tests?|testing|placeholder|asdf+)([\s_-]*(product|item|listing|title|\d))*$|\b(test|dummy) (product|listing)\b|\bdelete (me|this)\b/i;
 /** Real products use these too, so they only count when something else is unfinished. */
 const MAYBE_TEST =
-  /^(demo|untitled|example)([\s_-]*(product|item|listing|title|\d+))*$|\b(do not|don['’]?t) (buy|order|purchase)\b/i;
+  /^(demo|untitled|example)([\s_-]*(product|item|listing|title|\d))*$|\b(do not|don['’]?t) (buy|order|purchase)\b/i;
 const unfinished = (shop: Shop, p: Product) =>
   (!p.hasImage && has(shop, p, "imageSrc")) ||
   (!p.descriptionLength && !p.richDescription && has(shop, p, "description")) ||
@@ -422,7 +446,7 @@ const identicalVariants: Check = (shop) => {
         p,
         `${listed(labels)} ${labels.length === 1 ? "is" : "are"} listed more than once, on rows ${listed(rows, 6)}.`,
         "Merge the stock into one variant and delete the other, or correct its option value.",
-        all.map((v) => onVariant(v, "option1Value", v.options.join(" / "))),
+        all.map((v) => onVariant(v, "option1Value", v.options[0] ?? "")),
       ),
     );
   }
@@ -481,6 +505,8 @@ function respell(label: string, value: string, top: { value: string; products: n
   };
 }
 
+const same = (a: string[], b: string[]) => JSON.stringify(a.map(squash)) === JSON.stringify(b.map(squash));
+
 const optionSpelling: Check = (shop) => {
   const keyOf = (name: string, value: string) => {
     const kind = optionKind(name);
@@ -509,17 +535,32 @@ const optionSpelling: Check = (shop) => {
         if (top && top.value !== value) push(wrong, value, v);
       }
       for (const [value, hit] of wrong) {
-        const { says, fix } = respell(name, value, best.get(keyOf(name, value))!, " in Shopify admin");
-        findings.push(
-          finding(
-            "option-spelling",
-            p,
+        const top = best.get(keyOf(name, value))!;
+        const { says, fix } = respell(name, value, top, " in Shopify admin");
+        // A rename that lands on a variant the product already has would make a duplicate.
+        const renamed = (v: Variant) => v.options.map((o, i) => (i === slot ? top.value : o));
+        const clash = (v: Variant) => p.variants.some((u) => u !== v && same(u.options, renamed(v)));
+        const split = [
+          { hit: hit.filter((v) => !clash(v)), says, fix, key: `${slot}:${value}` },
+          {
+            hit: hit.filter(clash),
             says,
-            fix,
-            hit.map((v) => onVariant(v, `option${(slot + 1) as 1 | 2 | 3}Value`, value)),
-            { key: `${slot}:${value}` },
-          ),
-        );
+            fix: `Changing it would repeat a variant this product already has. Review the two variants together instead.`,
+            key: `${slot}:${value}:review`,
+          },
+        ];
+        for (const part of split)
+          if (part.hit.length)
+            findings.push(
+              finding(
+                "option-spelling",
+                p,
+                part.says,
+                part.fix,
+                part.hit.map((v) => onVariant(v, `option${(slot + 1) as 1 | 2 | 3}Value`, value)),
+                { key: part.key },
+              ),
+            );
       }
     }
   return { findings, spellings };

@@ -93,8 +93,8 @@ const UNITS: Record<string, readonly [kind: string, size: number]> = {
   in: ["length", 25.4],
   ft: ["length", 304.8],
 };
-const UNIT = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${Object.keys(UNITS).join("|")})\\b`, "i");
-const SIDES = /(\d+(?:\.\d+)?)\s*(?:["”″']|cm|mm|in|ft|m)?\s*[x×]\s*(\d+(?:\.\d+)?)/i;
+const UNIT = new RegExp(`(?<!\\d)(\\d+(?:\\.\\d+)?)\\s*(${Object.keys(UNITS).join("|")})\\b`, "i");
+const SIDES = /(?<!\d)(\d+(?:\.\d+)?)\s*(?:["”″']|cm|mm|in|ft|m)?\s*[x×]\s*(\d+(?:\.\d+)?)/i;
 
 /** How big an option says it is: "24x36", "1 lb" or "50 ml". Only sizes of one kind compare. */
 export function measure(option: string): { kind: string; size: number } | null {

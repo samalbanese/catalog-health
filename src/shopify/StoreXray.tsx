@@ -468,6 +468,10 @@ export function StoreXray() {
     ].filter(Boolean);
     const at = open === null ? -1 : lines.indexOf(open);
     const filtered = selection!.lit !== null;
+    // What the fix list would hold: findings on the lit products, of the chosen problem if one is chosen.
+    const fixable = report.findings.some(
+      (f) => (!code || f.code === code) && (!selection!.lit || selection!.lit[f.product]),
+    );
     const worst = SEVERITIES.find((s) => summary.worst[s] > 0);
     return (
       <>
@@ -502,12 +506,14 @@ export function StoreXray() {
                 ` The file has no column for some checks, so these were skipped: ${report.unchecked.join(", ")}.`}
               {summary.cutOff > 0 &&
                 ` ${plural(summary.cutOff, "product")} had no title row and ${summary.cutOff === 1 ? "was" : "were"} left out. Part of the export seems to be missing, so drop in all of its files together.`}
+              {summary.repeatedRows > 0 &&
+                ` ${plural(summary.repeatedRows, "row")} matched a row in an earlier file exactly and ${summary.repeatedRows === 1 ? "was" : "were"} left out, so the same part of the export may have been dropped in twice.`}
             </p>
           </div>
           <div className="actions">
             <button
               className="primary"
-              disabled={!report.findings.length}
+              disabled={!fixable}
               onClick={() =>
                 downloadText("shopify-fix-list.csv", fixList(report, selection!, code), "text/csv")
               }
@@ -649,8 +655,8 @@ export function StoreXray() {
         <section className="offer">
           <h2>Would you rather hand this over?</h2>
           <p>
-            I’m Sam. I spent 11 years in e-commerce operations and built this for the checks I used to do by
-            hand. I can fix the list and find out where the errors come from.{" "}
+            I’m Sam. I spent 11 years in e-commerce operations and managed a $7M+ Amazon catalog. I can fix
+            the list and find out where the errors come from.{" "}
             <a href={WORK_WITH_ME} target="_blank" rel="noopener">
               Work with Sam
             </a>

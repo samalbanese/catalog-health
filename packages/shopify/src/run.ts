@@ -61,6 +61,7 @@ export function examine(files: SourceFile[]): Report {
       archived: shop.archived,
       otherStatus: shop.otherStatus,
       cutOff: shop.cutOff,
+      repeatedRows: shop.repeatedRows,
       worst,
       clean: shop.products.length - worstOf.size,
     },
