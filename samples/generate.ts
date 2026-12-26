@@ -44,7 +44,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-class Rng {
+export class Rng {
   next: () => number;
   constructor(seed: number) {
     this.next = mulberry32(seed);

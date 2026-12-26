@@ -2,5 +2,6 @@ package-lock.json
 dist/
 samples/*.csv
 samples/answer-key.json
+samples/shopify-answer-key.json
 samples/large/
 src/scorer/**/*.js

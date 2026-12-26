@@ -1,0 +1,136 @@
+import type { CheckInfo, Code, Field } from "./types.ts";
+
+/** Every check in the order the page shows them: worst consequence first. */
+export const CHECKS: Record<Code, CheckInfo> = {
+  "zero-price": {
+    title: "Priced at zero",
+    severity: "money",
+    why: "Shopify treats a blank price as 0.00, so anyone can check out and pay nothing for it.",
+    fix: "Set the price, or change the product to draft until it has one.",
+    fine: "Free samples and gifts. Products and options named as samples, swatches or free gifts are skipped.",
+  },
+  "price-outlier": {
+    title: "One variant priced far from the rest",
+    severity: "money",
+    why: "A slipped decimal sells a 48.00 item for 4.80, or hides it behind a price of 480.00.",
+    fix: "Open the product, compare the variant with its siblings and correct the price.",
+    fine: "Bigger packs and heavier sizes. Those are skipped when the weight or the option name explains the gap.",
+  },
+  "shared-sku": {
+    title: "Same SKU on different products",
+    severity: "money",
+    why: "Whoever packs the order goes by the SKU. Two products with one SKU means wrong items shipped and stock counts that drift.",
+    fix: "Decide which product owns the SKU and give the other one its own.",
+    fine: "The same physical item listed twice on purpose. Shopify still counts its stock separately in each place.",
+  },
+  "zero-weight": {
+    title: "Ships, but weighs nothing",
+    severity: "money",
+    why: "Shipping rates based on weight use this number. At zero you can undercharge for postage and cover the difference.",
+    fix: "Enter the packed weight on the variant.",
+    fine: "You only charge flat or free shipping. If it is a digital item, turn off “physical product” instead.",
+  },
+  "compare-at": {
+    title: "Sale price that isn’t a sale",
+    severity: "sales",
+    why: "Shopify shows a product as on sale only when the compare-at price is higher than the price. These markdowns don’t show.",
+    fix: "Raise the compare-at price above the price, or clear it if nothing is on sale.",
+    fine: "Nothing is on sale and the old number was left behind. Clear it so it can’t confuse the next sale.",
+  },
+  "no-image": {
+    title: "No picture",
+    severity: "sales",
+    why: "Shoppers see a gray box where the product should be, and Google Shopping won’t list an item without an image.",
+    fix: "Add at least one photo, or change the product to draft until you have one.",
+    fine: "Hidden add-ons such as gift wrap. Products not published to the online store are skipped.",
+  },
+  leftover: {
+    title: "Test or copied product that is live",
+    severity: "sales",
+    why: "Customers can find it, buy it and wonder what kind of shop this is.",
+    fix: "Rename it if it is real. Otherwise change it to draft or delete it.",
+    fine: "Real products that happen to use the word, such as test strips. Those are not matched.",
+  },
+  "identical-variants": {
+    title: "Two variants with the same options",
+    severity: "sales",
+    why: "A shopper picks “Black / M” and only one of the two can answer. Stock on the other can’t be sold.",
+    fix: "Merge the stock into one variant and delete the other, or correct its option value.",
+    fine: "Never, if both are meant to be for sale.",
+  },
+  "option-spelling": {
+    title: "One option, several spellings",
+    severity: "sales",
+    why: "A filter lists each spelling as its own choice, so a shopper who picks one never sees the products under the other.",
+    fix: "Pick one spelling and use it on every product. Edit it in Shopify admin: changing option values through a CSV import creates new variants.",
+    fine: "Your shop has no color or size filter and you don’t plan to add one.",
+  },
+  "short-description": {
+    title: "Little or no description",
+    severity: "sales",
+    why: "The description answers the question that stops a purchase. Search engines read it too.",
+    fix: "Write two or three sentences: what it is made of, how big it is, and who it suits.",
+    fine: "The details live in a picture, video or table. Descriptions that contain one are skipped.",
+  },
+  "missing-barcode": {
+    title: "No barcode",
+    severity: "sales",
+    why: "Google Shopping uses the manufacturer’s barcode to match your listing. Without it, a branded product can be shown less or turned down.",
+    fix: "Copy the UPC, EAN or ISBN from the packaging. Never make one up.",
+    fine: "Anything you make yourself, custom work and vintage. If the maker never gave it a barcode, Google doesn’t need one.",
+  },
+  "duplicate-title": {
+    title: "Several products with the same title",
+    severity: "tidy",
+    why: "Shoppers and search engines can’t tell them apart, and neither can you when an order comes in.",
+    fix: "Add what makes each one different, such as the color, size or material.",
+    fine: "Two vendors who both sell a “Gift Box”. Products from different vendors are not compared.",
+  },
+  "missing-sku": {
+    title: "No SKU",
+    severity: "tidy",
+    why: "Shipping, stock and accounting apps use the SKU to match products. Without one, someone matches them by hand.",
+    fix: "Give each variant a short code of its own.",
+    fine: "A small shop that packs its own orders and connects no other tools.",
+  },
+  "type-spelling": {
+    title: "One product type, several spellings",
+    severity: "tidy",
+    why: "Reports and filters split the products between spellings, so each one shows only part of the range.",
+    fix: "Pick one spelling and set it on every product.",
+    fine: "Two types that are different on purpose.",
+  },
+  "vendor-spelling": {
+    title: "One vendor, several spellings",
+    severity: "tidy",
+    why: "Vendor pages, filters and reports each show only part of the range.",
+    fix: "Pick one spelling and set it on every product.",
+    fine: "Two companies with nearly the same name.",
+  },
+  "missing-alt": {
+    title: "Pictures without alt text",
+    severity: "tidy",
+    why: "Alt text is what a blind shopper hears, and it helps your photos turn up in image search.",
+    fix: "Describe each picture in a few words, such as “Navy linen shirt, front”.",
+    fine: "Extra angles matter less. Start with the first picture of your best sellers.",
+  },
+  "missing-seo": {
+    title: "No separate SEO title or description",
+    severity: "tidy",
+    optional: true,
+    why: "Shopify falls back to the product title and description, so nothing is broken.",
+    fix: "Write one for the products you most want found in search.",
+    fine: "Most products, most of the time.",
+  },
+};
+
+/** Columns a check can't work without, and what to say when a file doesn't have them. */
+export const NEEDS: { field: Field; says: string }[] = [
+  { field: "compareAt", says: "Sale prices" },
+  { field: "grams", says: "Weights" },
+  { field: "sku", says: "SKUs" },
+  { field: "barcode", says: "Barcodes" },
+  { field: "imageSrc", says: "Pictures" },
+  { field: "imageAlt", says: "Alt text" },
+  { field: "description", says: "Descriptions" },
+];
