@@ -34,6 +34,10 @@
   clip-path: inset(50%);
 }
 
+.xray .alert {
+  scroll-margin: 18px;
+}
+
 /* Before a file */
 .intro {
   margin: 44px 0 30px;
@@ -262,7 +266,7 @@
   margin-bottom: 12px;
 }
 
-.xray .toWall {
+.xray .toList {
   display: none;
 }
 
@@ -307,12 +311,17 @@
   border-radius: 4px;
   cursor: pointer;
 }
+.wall.tall {
+  max-height: 420px;
+  overflow: auto;
+}
 .wall canvas {
   display: block;
   touch-action: manipulation;
 }
 .mark {
   position: absolute;
+  scroll-margin: 80px;
   pointer-events: none;
   border-radius: 4px;
   box-shadow:
@@ -341,6 +350,11 @@
   display: block;
   margin-top: 3px;
   color: #485059;
+}
+.hint {
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: #c3cad1;
 }
 .key {
   min-height: 24px;
@@ -647,7 +661,7 @@
     flex-basis: 100%;
     font-size: 16px;
   }
-  .xray .toWall {
+  .xray .toList {
     display: inline-flex;
   }
   .opened aside {

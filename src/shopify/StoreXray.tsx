@@ -18,6 +18,7 @@ import { indexReport, number, plural, select, SEVERITY_LABEL } from "./view";
 import styles from "./xray.css?inline";
 
 const PAGE = 25;
+const WORK_WITH_ME = "https://samalbanese.com/work-with-me";
 const FILE_TYPES = ".csv,.txt,.tsv,.xlsx,.zip";
 
 /** Shows text with stray spaces made visible, since they are often the whole problem. */
@@ -86,10 +87,10 @@ function ProblemList({
                           <strong>Fine to leave when:</strong> {p.fine}
                         </p>
                         <button
-                          className="secondary toWall"
-                          onClick={() => document.querySelector(".film")?.scrollIntoView()}
+                          className="secondary toList"
+                          onClick={() => document.querySelector(".lines")?.scrollIntoView()}
                         >
-                          See {p.products === 1 ? "it" : "them"} on the wall
+                          See which {p.products === 1 ? "product" : `${number(p.products)} products`}
                         </button>
                       </div>
                     )}
@@ -274,7 +275,11 @@ function ProductPanel({
         )}
       </dl>
       {findings.length === 0 && (
-        <p className="healthy">Nothing wrong here. This product passed every check.</p>
+        <p className="healthy">
+          {report.unchecked.length
+            ? "Nothing wrong in what this file shows."
+            : "No problems found by these checks."}
+        </p>
       )}
       {findings.map((f) => {
         const cell = f.cells[0];
@@ -310,7 +315,7 @@ function ProductPanel({
 
 const HOW_TO = [
   ["Open Products", "in your Shopify admin."],
-  ["Choose Export", "then all products, as a CSV file. Large shops get it by email."],
+  ["Choose Export", "then all products, as a CSV file. Shopify emails it to you."],
   ["Drop it here.", "If you have several files, drop them in together."],
 ];
 
@@ -332,6 +337,7 @@ export function StoreXray() {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const failure = useRef<HTMLParagraphElement>(null);
 
   const index = useMemo(() => report && indexReport(report), [report]);
   const selection = useMemo(
@@ -345,8 +351,16 @@ export function StoreXray() {
 
   useEffect(() => {
     document.title = "Store X-ray for Shopify | Marketplace Operations Studio";
+    // Going back closes a product. The page should stay where it is.
+    history.scrollRestoration = "manual";
+    addEventListener("popstate", closed);
+    return () => removeEventListener("popstate", closed);
   }, []);
   useEffect(() => setShown(PAGE), [selection]);
+  // Someone reading further down the results would never see it otherwise.
+  useEffect(() => {
+    if (error) failure.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   const latest = useRef(0);
   async function load(get: () => Promise<File[]> | File[], isSample = false) {
@@ -363,7 +377,7 @@ export function StoreXray() {
       setShop(isSample ? "Tansy Lane Goods (made-up sample)" : "");
       setCode(null);
       setTyped("");
-      setOpen(null);
+      dropProduct();
       scrollTo(0, 0);
       requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
     } catch (e) {
@@ -400,30 +414,49 @@ export function StoreXray() {
 
   const openSample = () => void load(async () => [await sampleShop()], true);
 
+  // An open product has a history entry of its own, so the Back button closes it and keeps the results.
   function openProduct(product: number) {
     if (open === null) opener.current = document.activeElement as HTMLElement;
+    if (!history.state?.product) history.pushState({ product: true }, "");
     setOpen(product);
+  }
+  /** Closes the product because something else is taking its place. */
+  function dropProduct() {
+    setOpen(null);
+    opener.current = null;
+    if (history.state?.product) history.back();
   }
   function closeProduct() {
     setOpen(null);
+    history.back();
+  }
+  function closed() {
+    setOpen(null);
+    const from = opener.current;
+    opener.current = null;
+    if (!from) return;
     requestAnimationFrame(() => {
-      const back = opener.current?.isConnected
-        ? opener.current
-        : document.querySelector<HTMLElement>(".wall");
+      const back = from.isConnected ? from : document.querySelector<HTMLElement>(".wall");
       back?.focus({ preventScroll: true });
     });
   }
   function pick(next: Code | null) {
     setCode(next);
-    setOpen(null);
+    dropProduct();
   }
 
   const problem = report?.problems.find((p) => p.code === code);
   const describe = (i: number) => {
-    const list = index!.byProduct[i].filter((f) => (code ? f.code === code : !index!.optional.has(f.code)));
+    const chosen = index!.byProduct[i].find((f) => f.code === code);
+    if (chosen) return chosen.problem;
+    const list = index!.byProduct[i].filter((f) => !index!.optional.has(f.code));
     if (!list.length) return "Looks healthy.";
-    const more = code ? 0 : new Set(list.map((f) => f.code)).size - 1;
-    return list[0].problem + (more ? ` Plus ${plural(more, "other problem")}.` : "");
+    const more = new Set(list.map((f) => f.code)).size - 1;
+    return (
+      (code ? "Has a different problem. " : "") +
+      list[0].problem +
+      (more ? ` Plus ${plural(more, "other problem")}.` : "")
+    );
   };
 
   function results(report: Report) {
@@ -467,6 +500,8 @@ export function StoreXray() {
               {sample && " This shop is made up."}
               {report.unchecked.length > 0 &&
                 ` The file has no column for some checks, so these were skipped: ${report.unchecked.join(", ")}.`}
+              {summary.cutOff > 0 &&
+                ` ${plural(summary.cutOff, "product")} had no title row and ${summary.cutOff === 1 ? "was" : "were"} left out. Part of the export seems to be missing, so drop in all of its files together.`}
             </p>
           </div>
           <div className="actions">
@@ -489,7 +524,9 @@ export function StoreXray() {
           </div>
         </section>
         {summary.active === 0 ? (
-          <p>Drafts and archived products are left out. Export again once some products are active.</p>
+          !summary.cutOff && (
+            <p>Drafts and archived products are left out. Export again once some products are active.</p>
+          )
         ) : (
           <div className={open === null ? "board" : "board opened"}>
             <aside>
@@ -614,7 +651,7 @@ export function StoreXray() {
           <p>
             I’m Sam. I spent 11 years in e-commerce operations and built this for the checks I used to do by
             hand. I can fix the list and find out where the errors come from.{" "}
-            <a href="?audit" target="_blank" rel="noopener">
+            <a href={WORK_WITH_ME} target="_blank" rel="noopener">
               Work with Sam
             </a>
           </p>
@@ -625,7 +662,7 @@ export function StoreXray() {
 
   const choose = () => picker.current?.click();
   const alert: ReactNode = error && (
-    <p className="alert" role="alert">
+    <p className="alert" role="alert" ref={failure}>
       {error}
     </p>
   );
@@ -721,7 +758,7 @@ export function StoreXray() {
                 Try the made-up shop
               </button>
             )}
-            {!report && <a href="?audit">Work with Sam</a>}
+            {!report && <a href={WORK_WITH_ME}>Work with Sam</a>}
           </div>
         </footer>
       </main>

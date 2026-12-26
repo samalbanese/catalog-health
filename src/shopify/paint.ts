@@ -54,7 +54,7 @@ export interface Wall {
 }
 
 /** Bones need room to read. Below this the tile is a plain block of color. */
-const BONES_FROM = 15;
+export const BONES_FROM = 15;
 
 export function paint(
   ctx: CanvasRenderingContext2D,

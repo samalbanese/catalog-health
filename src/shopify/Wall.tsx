@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Code, Report } from "@samalbanese/shopify-xray";
-import { FILM, layoutWall, paint, type Layout, type Wall as Tiles } from "./paint";
+import { BONES_FROM, FILM, layoutWall, paint, type Layout, type Wall as Tiles } from "./paint";
 import type { Index, Selection } from "./view";
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -167,11 +167,17 @@ export function Wall({
   const [hover, setHover] = useState<number | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
   const [focused, setFocused] = useState(false);
+  const mark = useRef<HTMLElement>(null);
+  const touch = useRef(false);
   // The outline follows the product that is open, so closing it returns to the same tile.
   useEffect(() => {
     if (open !== null) setCursor(placeOf[open]);
   }, [open, placeOf]);
   useEffect(() => setHover(null), [selection, order]);
+  // Follows the arrow keys, inside the wall on a phone and down the page on a desktop.
+  useEffect(() => {
+    if (focused) mark.current?.scrollIntoView({ block: "nearest" });
+  }, [cursor]);
 
   const isLit = (at: number) => at >= 0 && at < count && tiles.lit(at);
   let current = cursor ?? 0;
@@ -226,8 +232,6 @@ export function Wall({
       while (at >= 0 && at < count && !tiles.lit(at)) at += by;
       if (!isLit(at)) return;
       setCursor(at);
-      const top = canvas.current!.getBoundingClientRect().top + Math.floor(at / layout.cols) * layout.step;
-      if (top < 80 || top > innerHeight - 80) scrollBy({ top: top - innerHeight / 2 });
     }
   }
 
@@ -237,59 +241,72 @@ export function Wall({
     width: layout!.step - layout!.gap + 4,
     height: layout!.step - layout!.gap + 4,
   });
+  // A big shop on a phone scrolls inside its own frame, so the problems below stay in reach.
+  const tall = width < 500 && !!layout && layout.height > 420;
   const marked = focused ? current : open !== null ? placeOf[open] : null;
   const tip = hover ?? (focused ? current : null);
   const name = report.products[productAt(current)]?.title;
   return (
-    <div
-      ref={box}
-      className="wall"
-      role="listbox"
-      tabIndex={0}
-      aria-label="Product wall, one tile for each product. Arrow keys move between lit tiles, Enter opens one."
-      aria-activedescendant="tile"
-      onKeyDown={keys}
-      onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
-      onBlur={() => setFocused(false)}
-    >
+    <>
       <div
-        id="tile"
-        role="option"
-        className="offscreen"
-        aria-selected={open === productAt(current)}
-        aria-setsize={count}
-        aria-posinset={current + 1}
+        ref={box}
+        className={tall ? "wall tall" : "wall"}
+        role="listbox"
+        tabIndex={0}
+        aria-label="Product wall, one tile for each product. Arrow keys move between lit tiles, Enter opens one."
+        aria-activedescendant="tile"
+        onKeyDown={keys}
+        onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
+        onBlur={() => setFocused(false)}
       >
-        {name}. {describe(productAt(current))}
-      </div>
-      <canvas
-        ref={canvas}
-        aria-hidden="true"
-        onPointerMove={(e) => e.pointerType === "mouse" && setHover(hit(e))}
-        onPointerLeave={() => setHover(null)}
-        onClick={(e) => {
-          const at = hit(e);
-          if (at !== null) onOpen(productAt(nearest(at)));
-        }}
-      />
-      {layout && marked !== null && <i className="mark" style={place(marked)} aria-hidden="true" />}
-      {layout && hover !== null && <i className="mark soft" style={place(hover)} aria-hidden="true" />}
-      {layout && tip !== null && tip < count && (
         <div
-          className="tip"
-          aria-hidden="true"
-          style={{
-            top: (Math.floor(tip / layout.cols) + 1) * layout.step + 7,
-            ...((tip % layout.cols) * layout.step < width / 2
-              ? { left: (tip % layout.cols) * layout.step }
-              : { right: width - ((tip % layout.cols) + 1) * layout.step }),
-          }}
+          id="tile"
+          role="option"
+          className="offscreen"
+          aria-selected={open === productAt(current)}
+          aria-setsize={count}
+          aria-posinset={current + 1}
         >
-          <strong>{report.products[productAt(tip)].title || "Untitled product"}</strong>
-          <span>{describe(productAt(tip))}</span>
+          {name}. {describe(productAt(current))}
         </div>
+        <canvas
+          ref={canvas}
+          aria-hidden="true"
+          onPointerMove={(e) => e.pointerType === "mouse" && setHover(hit(e))}
+          onPointerLeave={() => setHover(null)}
+          onPointerDown={(e) => (touch.current = e.pointerType === "touch")}
+          onClick={(e) => {
+            const at = hit(e);
+            if (at !== null) onOpen(productAt(touch.current ? nearest(at) : at));
+          }}
+        />
+        {layout && marked !== null && (
+          <i ref={mark} className="mark" style={place(marked)} aria-hidden="true" />
+        )}
+        {layout && hover !== null && <i className="mark soft" style={place(hover)} aria-hidden="true" />}
+        {layout && tip !== null && tip < count && (
+          <div
+            className="tip"
+            aria-hidden="true"
+            style={{
+              top: (Math.floor(tip / layout.cols) + 1) * layout.step + 7,
+              ...((tip % layout.cols) * layout.step < width / 2
+                ? { left: (tip % layout.cols) * layout.step }
+                : { right: width - ((tip % layout.cols) + 1) * layout.step }),
+            }}
+          >
+            <strong>{report.products[productAt(tip)].title || "Untitled product"}</strong>
+            <span>{describe(productAt(tip))}</span>
+          </div>
+        )}
+      </div>
+      {layout && (
+        <p className="hint">
+          Each tile is a product.{layout.step >= BONES_FROM && " Dark bars are the variants to fix."} Choose a
+          tile to open it.
+        </p>
       )}
-    </div>
+    </>
   );
 }
 
