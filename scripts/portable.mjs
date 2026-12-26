@@ -9,6 +9,8 @@ const css = read(html.match(/href="(\/assets\/[^"]+\.css)"/)[1]).replace(
   (file, type) => "data:font/" + type + ";base64," + assets(file),
 );
 const js = script
+  // The Shopify page is a separate download, which a single file can't load. Link to the live one.
+  .replace(/(["'`])\?shopify\1/g, '"https://catalog.samalbanese.com/?shopify"')
   .replace(/\/assets\/products-[\w-]+\.webp/g, (file) => "data:image/webp;base64," + assets(file))
   .replace(
     /new URL\([^)]*?(\/assets\/worker-[\w-]+\.js)[^)]*?import\.meta\.url\),\{type:.module.\}/,

@@ -1307,7 +1307,7 @@ dialog .alert {
   line-height: 1.12;
   overflow-wrap: anywhere;
 }
-header a.desk {
+header a.navbtn {
   display: inline-flex;
   align-items: center;
   font-weight: 600;
@@ -1360,7 +1360,7 @@ dialog a:hover {
     flex: 1;
     border: 1px solid #ffffff3d;
     border-radius: 7px;
-    min-width: 40%;
+    min-width: 28%;
   }
   header nav .navbtn.load {
     padding: 9px;
