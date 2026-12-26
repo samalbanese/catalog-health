@@ -17,6 +17,26 @@ The full workspace supports larger files, spreadsheet imports, custom column map
 
 For an offline demo, run `npm run build` and then `node scripts/portable.mjs`. Open `artifacts/Marketplace-Operations-Studio.html` in a browser.
 
+## Store X-ray for Shopify
+
+[Open Store X-ray](https://catalog.samalbanese.com/?shopify) and drop in a product export from Shopify admin (**Products**, then **Export**). Every active product becomes one tile on a wall, colored by its worst problem, with one bar inside for each variant. Choose a problem to light up only the products that have it. Choose a tile to see the exact value in the file and what to change. **Try a made-up shop** loads an invented one.
+
+It runs in the browser and the file is never uploaded. Problems come in three groups:
+
+| Group               | What it looks for                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Costs you money** | A zero or blank price, one variant priced far from its siblings, one SKU on different products, a shipped item that weighs nothing                                                                                                   |
+| **Costs you sales** | A compare-at price that is not above the price, no picture, a live test or "Copy of" product, two variants with the same options, one option spelled several ways (Grey and Gray, S and Small), little or no description, no barcode |
+| **Tidy up**         | Repeated titles, missing SKUs, product types or vendors spelled several ways, pictures without alt text                                                                                                                              |
+
+A missing SEO title or description is listed as optional, because Shopify falls back to the product's own. The page never estimates lost revenue: an export doesn't hold the numbers for it.
+
+- **Files it reads.** The classic column names (`Handle`, `Variant Price`) and the [current ones](https://help.shopify.com/en/manual/products/import-export/using-csv) (`URL handle`, `Price`), extra variant and image rows, and several files from one split export. Draft, archived and unlisted products are counted, not checked.
+- **What it leaves alone.** Bigger packs and heavier sizes that cost more, clearance prices that show the old price, free samples, gift cards, digital items, and vendors whose products never carry a barcode. If most of a shop has no weights, that moves to Tidy up, since flat or free shipping doesn't need them.
+- **What you take away.** A fix list CSV with one line per cell to change, for whatever is lit on the wall, and a one-page HTML report to print.
+
+The checks live in `packages/shopify`, which has no framework in it. The made-up shop has 400 products and [an answer key](samples/shopify-answer-key.json), and a test proves the checker finds exactly what was planted, under both sets of column names. `npm run samples:shopify` regenerates both. Add `-- --large 10000` for a 10,000-product file.
+
 ## Repair desk
 
 Try the sample catalog, then open **Review repairs** and **Suggested fixes**. Inspect the six proposed edits, select the ones you want and recheck. Suggestions use the brand on the same row or the variation theme on its parent. A passing check cannot establish whether a product detail is true.
