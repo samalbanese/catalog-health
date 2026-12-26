@@ -32,12 +32,9 @@ export function examine(files: SourceFile[]): Report {
       SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
   );
 
-  for (const { field, says } of NEEDS) {
-    const without = shop.files.filter((f) => f.headers[field] === undefined).map((f) => f.name);
-    if (!without.length) continue;
-    const where = without.length < shop.files.length ? ` in ${without.join(", ")}` : "";
-    notes.push(`${says} were not checked${where}, because that column is not in the file.`);
-  }
+  const unchecked = NEEDS.filter(({ field }) => shop.files.some((f) => f.headers[field] === undefined)).map(
+    ({ says }) => says,
+  );
   if (shop.repeated)
     notes.push(`${count(shop.repeated, "product")} appeared in more than one file. The first copy was used.`);
 
@@ -56,6 +53,7 @@ export function examine(files: SourceFile[]): Report {
     findings,
     problems,
     notes,
+    unchecked,
     summary: {
       rows: shop.rowCount,
       variants: shop.products.reduce((n, p) => n + p.variants.length, 0),

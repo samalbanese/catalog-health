@@ -177,8 +177,10 @@ export interface Report {
   findings: Finding[];
   /** Worst first. Only checks that found something. */
   problems: Problem[];
-  /** Things that look odd but were left alone on purpose, and checks the file could not support. */
+  /** Things that look odd but were left alone on purpose. */
   notes: string[];
+  /** What could not be checked in full, because a file has no column for it. */
+  unchecked: string[];
   summary: {
     rows: number;
     variants: number;

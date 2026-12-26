@@ -124,13 +124,13 @@ export const CHECKS: Record<Code, CheckInfo> = {
   },
 };
 
-/** Columns a check can't work without, and what to say when a file doesn't have them. */
+/** Columns a check can't work without, and what to call each one. */
 export const NEEDS: { field: Field; says: string }[] = [
-  { field: "compareAt", says: "Sale prices" },
-  { field: "grams", says: "Weights" },
+  { field: "compareAt", says: "sale prices" },
+  { field: "grams", says: "weights" },
   { field: "sku", says: "SKUs" },
-  { field: "barcode", says: "Barcodes" },
-  { field: "imageSrc", says: "Pictures" },
-  { field: "imageAlt", says: "Alt text" },
-  { field: "description", says: "Descriptions" },
+  { field: "barcode", says: "barcodes" },
+  { field: "imageSrc", says: "pictures" },
+  { field: "imageAlt", says: "alt text" },
+  { field: "description", says: "descriptions" },
 ];

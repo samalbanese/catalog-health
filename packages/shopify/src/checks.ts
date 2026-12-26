@@ -390,7 +390,7 @@ const optionSpelling: Check = (shop) => {
           finding(
             "option-spelling",
             p,
-            `${name} is ${quoted(value)} here. ${count(top.products, "product")} in your shop ${top.products === 1 ? "uses" : "use"} ${quoted(top.value)}.`,
+            `${name} is ${quoted(value)} here. ${top.products === 1 ? "The other spelling in your shop is" : `${count(top.products, "product")} in your shop use`} ${quoted(top.value)}.`,
             `Change it to “${top.value.trim()}” in Shopify admin.`,
             hit.map((v) => onVariant(v, `option${(slot + 1) as 1 | 2 | 3}Value`, value)),
             { key: `${slot}:${value}` },
