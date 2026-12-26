@@ -507,7 +507,7 @@ export function StoreXray() {
               {summary.cutOff > 0 &&
                 ` ${plural(summary.cutOff, "product")} had no title row and ${summary.cutOff === 1 ? "was" : "were"} left out. Part of the export seems to be missing, so drop in all of its files together.`}
               {summary.repeatedRows > 0 &&
-                ` ${plural(summary.repeatedRows, "row")} matched a row in an earlier file exactly and ${summary.repeatedRows === 1 ? "was" : "were"} left out, so the same part of the export may have been dropped in twice.`}
+                ` ${plural(summary.repeatedRows, "row")} ${summary.repeatedRows === 1 ? "was" : "were"} left out because one file is an exact copy of another.`}
             </p>
           </div>
           <div className="actions">

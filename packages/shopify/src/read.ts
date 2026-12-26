@@ -112,6 +112,10 @@ interface Draft extends Product {
   spare: Variant | null;
 }
 
+const sameTable = (a: string[][], b: string[][]) =>
+  a.length === b.length &&
+  a.every((row, i) => row.length === b[i].length && row.every((cell, j) => cell === b[i][j]));
+
 /** Turn the rows of one or more exports into products. Shopify writes one row per variant or extra image. */
 export function readExports(files: SourceFile[]): Shop {
   const shop: Shop = {
@@ -127,8 +131,6 @@ export function readExports(files: SourceFile[]): Shop {
   };
   const drafts: Draft[] = [];
   const byHandle = new Map<string, Draft>();
-  /** The rows of the files read so far, by header, to spot one part of a split export dropped in twice. */
-  const earlier = new Map<string, Set<string>>();
 
   files.forEach((source, file) => {
     const headerRow = source.table.findIndex((row) => !isBlank(row));
@@ -136,10 +138,9 @@ export function readExports(files: SourceFile[]): Shop {
     const { at, headers } = columnsOf(source, headerRow);
     shop.files.push({ name: source.name, headers });
     const repeats = new Set<string>();
-    const header = JSON.stringify(source.table[headerRow]);
-    const before = earlier.get(header) ?? new Set<string>();
-    earlier.set(header, before);
-    const rows = new Set<string>();
+    // One part of a split export dropped in twice. Only a whole file counts: a single row that
+    // matches one in another part is a real duplicate and stays.
+    const copy = files.slice(0, file).some((other) => sameTable(other.table, source.table));
     let last: Draft | null = null;
 
     for (let i = headerRow + 1; i < source.table.length; i++) {
@@ -163,13 +164,10 @@ export function readExports(files: SourceFile[]): Shop {
         shop.repeated++;
         continue;
       }
-      // The same row as in an earlier copy of this export. Twice in one file is a real mistake and stays.
-      const signature = JSON.stringify(cells);
-      if (before.has(signature)) {
+      if (copy) {
         shop.repeatedRows++;
         continue;
       }
-      rows.add(signature);
       // The files can arrive in any order, so the rest of a product may come before its title row.
       if (!product || (title && !product.title)) {
         const html = raw("description");
@@ -242,7 +240,6 @@ export function readExports(files: SourceFile[]): Shop {
       if (get("imageSrc") || get("variantImage")) product.hasImage = true;
       last = product;
     }
-    for (const signature of rows) before.add(signature);
   });
 
   for (const { status, spare, ...product } of drafts) {

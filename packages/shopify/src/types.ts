@@ -120,7 +120,7 @@ export interface Shop {
   cutOff: number;
   /** Products that turned up again in a later file. The first copy is the one checked. */
   repeated: number;
-  /** Rows identical to a row of an earlier file from the same export, left out so a part dropped in twice isn't counted twice. */
+  /** Rows of a file that is an exact copy of an earlier one, left out so a part dropped in twice isn't counted twice. */
   repeatedRows: number;
 }
 
@@ -195,7 +195,7 @@ export interface Report {
     archived: number;
     otherStatus: number;
     cutOff: number;
-    /** Rows left out because an earlier file from the same export already had them. */
+    /** Rows left out because their file is an exact copy of an earlier one. */
     repeatedRows: number;
     /** Products by their worst problem. Optional items do not count. */
     worst: Record<Severity, number>;
