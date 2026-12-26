@@ -32,9 +32,8 @@ export function examine(files: SourceFile[]): Report {
       SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
   );
 
-  const unchecked = NEEDS.filter(({ field }) => shop.files.some((f) => f.headers[field] === undefined)).map(
-    ({ says }) => says,
-  );
+  const missing = NEEDS.filter(({ field }) => shop.files.some((f) => f.headers[field] === undefined));
+  const unchecked = [...new Set(missing.map(({ says }) => says))];
   if (shop.repeated)
     notes.push(`${count(shop.repeated, "product")} appeared in more than one file. The first copy was used.`);
 
@@ -61,6 +60,7 @@ export function examine(files: SourceFile[]): Report {
       draft: shop.draft,
       archived: shop.archived,
       otherStatus: shop.otherStatus,
+      cutOff: shop.cutOff,
       worst,
       clean: shop.products.length - worstOf.size,
     },

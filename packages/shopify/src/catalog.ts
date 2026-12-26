@@ -14,7 +14,7 @@ export const CHECKS: Record<Code, CheckInfo> = {
     severity: "money",
     why: "A slipped decimal sells a 48.00 item for 4.80, or hides it behind a price of 480.00.",
     fix: "Open the product, compare the variant with its siblings and correct the price.",
-    fine: "Bigger packs and heavier sizes. Those are skipped when the weight or the option name explains the gap.",
+    fine: "Bigger packs and larger sizes. Those are skipped when the weight or the option name explains the gap. With only two or three variants, a price is reported only when it is ten or a hundred times out.",
   },
   "shared-sku": {
     title: "Same SKU on different products",
@@ -49,7 +49,7 @@ export const CHECKS: Record<Code, CheckInfo> = {
     severity: "sales",
     why: "Customers can find it, buy it and wonder what kind of shop this is.",
     fix: "Rename it if it is real. Otherwise change it to draft or delete it.",
-    fine: "Real products that happen to use the word, such as test strips. Those are not matched.",
+    fine: "Real products that happen to use the word. A title such as “Untitled” or “Demo” is reported only when the picture, description or price is missing too.",
   },
   "identical-variants": {
     title: "Two variants with the same options",
@@ -78,6 +78,20 @@ export const CHECKS: Record<Code, CheckInfo> = {
     why: "Google Shopping uses the manufacturer’s barcode to match your listing. Without it, a branded product can be shown less or turned down.",
     fix: "Copy the UPC, EAN or ISBN from the packaging. Never make one up.",
     fine: "Anything you make yourself, custom work and vintage. If the maker never gave it a barcode, Google doesn’t need one.",
+  },
+  "price-gap": {
+    title: "Price gap to double-check",
+    severity: "tidy",
+    why: "One variant costs far more or less than its siblings. Often that is on purpose, such as gold beside brass. Sometimes it is a typo.",
+    fix: "Compare the variant with its siblings and correct the price if it is a mistake.",
+    fine: "The variant really is worth more or less than the others.",
+  },
+  "unreadable-price": {
+    title: "Price that isn’t a plain number",
+    severity: "tidy",
+    why: "The price checks can’t read these cells, so a wrong price here would go unnoticed.",
+    fix: "Enter the price as a plain number, such as 48.00.",
+    fine: "The file was edited after the export and the price in Shopify admin is right.",
   },
   "duplicate-title": {
     title: "Several products with the same title",
@@ -128,6 +142,7 @@ export const CHECKS: Record<Code, CheckInfo> = {
 export const NEEDS: { field: Field; says: string }[] = [
   { field: "compareAt", says: "sale prices" },
   { field: "grams", says: "weights" },
+  { field: "ships", says: "weights" },
   { field: "sku", says: "SKUs" },
   { field: "barcode", says: "barcodes" },
   { field: "imageSrc", says: "pictures" },

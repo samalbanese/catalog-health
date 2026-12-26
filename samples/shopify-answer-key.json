@@ -49,11 +49,11 @@
     "value": "4.20"
   },
   {
-    "code": "price-outlier",
+    "code": "price-gap",
     "handle": "sorrel-ringer-tee",
     "variant": "Moss / Small",
     "field": "price",
-    "value": "3.90"
+    "value": "117.00"
   },
   {
     "code": "price-outlier",

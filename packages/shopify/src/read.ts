@@ -121,6 +121,7 @@ export function readExports(files: SourceFile[]): Shop {
     draft: 0,
     archived: 0,
     otherStatus: 0,
+    cutOff: 0,
     repeated: 0,
   };
   const drafts: Draft[] = [];
@@ -149,17 +150,17 @@ export function readExports(files: SourceFile[]): Shop {
       const title = get("title");
       let product: Draft | null = handle ? (byHandle.get(handle) ?? null) : title ? null : last;
       if (handle && repeats.has(handle)) continue;
-      if (product && product.file !== file && title) {
+      if (product?.title && product.file !== file && title) {
         // The same product again in a later file, not the rest of one that was cut in half.
         repeats.add(handle);
         shop.repeated++;
         continue;
       }
-      if (!product) {
+      // The files can arrive in any order, so the rest of a product may come before its title row.
+      if (!product || (title && !product.title)) {
         const html = raw("description");
         const text = visibleText(html);
-        product = {
-          index: 0,
+        const own = {
           file,
           row,
           handle: get("handle"),
@@ -170,9 +171,6 @@ export function readExports(files: SourceFile[]): Shop {
           onStore: !no(get("published")),
           giftCard: yes(get("giftCard")),
           optionNames: ([1, 2, 3] as const).map((n) => get(`option${n}Name`)),
-          variants: [],
-          images: [],
-          hasImage: false,
           // One Chinese, Japanese or Korean character says about as much as three Latin letters.
           descriptionLength:
             text.length +
@@ -181,10 +179,13 @@ export function readExports(files: SourceFile[]): Shop {
           loremIpsum: /\blorem ipsum\b/i.test(text) || /\blorem ipsum\b/i.test(title),
           seoTitle: get("seoTitle"),
           seoDescription: get("seoDescription"),
-          spare: null,
         };
-        drafts.push(product);
-        if (handle) byHandle.set(handle, product);
+        if (product) Object.assign(product, own);
+        else {
+          product = { ...own, index: 0, variants: [], images: [], hasImage: false, spare: null };
+          drafts.push(product);
+          if (handle) byHandle.set(handle, product);
+        }
       }
 
       const options = ([1, 2, 3] as const).map((n) => raw(`option${n}Value`));
@@ -222,11 +223,15 @@ export function readExports(files: SourceFile[]): Shop {
   });
 
   for (const { status, spare, ...product } of drafts) {
-    if (status === "draft") shop.draft++;
+    if (!product.title) shop.cutOff++;
+    else if (status === "draft") shop.draft++;
     else if (status === "archived") shop.archived++;
     else if (status !== "active") shop.otherStatus++;
     else {
       if (!product.variants.length && spare) product.variants.push(spare);
+      // Variants from the file with the title row come first, whichever file was read first.
+      const rest = (v: Variant) => Number(v.file !== product.file);
+      product.variants.sort((a, b) => rest(a) - rest(b));
       product.index = shop.products.length;
       shop.products.push(product);
     }

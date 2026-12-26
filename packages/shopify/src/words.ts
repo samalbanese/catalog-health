@@ -9,11 +9,18 @@ const fold = (s: string) =>
 /** Case and extra spacing removed, nothing else. */
 export const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-/** Spaces, hyphens and underscores go, except between digits: "8-10" is not "810". */
+/** The same text with stray spaces taken out, which is how it should have been typed. */
+export const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Spaces, hyphens and underscores go, except between digits: "8-10" is not "810". A minus stays,
+ * before a number or at the end: "-1.00" is not "1.00", and "A-" is not "A".
+ */
 function join(s: string): string {
   return fold(s)
     .replace(/&/g, "and")
     .trim()
+    .replace(/(^|\s)-(?=\.?\d)|-$/g, "$1−")
     .replace(/(\d)[\s_-]+(?=\d)/g, "$1~")
     .replace(/[\s_-]+/g, "");
 }
@@ -69,6 +76,36 @@ export const identifier = (s: string) => (PLACEHOLDER.test(s) ? "" : s);
 /** "1.23457E+11": a spreadsheet rounded a long number, so different codes can look the same. */
 export const roundedNumber = (s: string) => /^\d(\.\d+)?E\+\d+$/i.test(s);
 
+const UNITS: Record<string, readonly [kind: string, size: number]> = {
+  mg: ["weight", 0.001],
+  g: ["weight", 1],
+  kg: ["weight", 1000],
+  oz: ["weight", 28.35],
+  lb: ["weight", 453.6],
+  lbs: ["weight", 453.6],
+  ml: ["volume", 1],
+  cl: ["volume", 10],
+  l: ["volume", 1000],
+  gal: ["volume", 3785],
+  mm: ["length", 1],
+  cm: ["length", 10],
+  m: ["length", 1000],
+  in: ["length", 25.4],
+  ft: ["length", 304.8],
+};
+const UNIT = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${Object.keys(UNITS).join("|")})\\b`, "i");
+const SIDES = /(\d+(?:\.\d+)?)\s*(?:["”″']|cm|mm|in|ft|m)?\s*[x×]\s*(\d+(?:\.\d+)?)/i;
+
+/** How big an option says it is: "24x36", "1 lb" or "50 ml". Only sizes of one kind compare. */
+export function measure(option: string): { kind: string; size: number } | null {
+  const sides = SIDES.exec(option);
+  if (sides) return { kind: "area", size: Number(sides[1]) * Number(sides[2]) };
+  const amount = UNIT.exec(option);
+  if (!amount) return null;
+  const [kind, size] = UNITS[amount[2].toLowerCase()];
+  return { kind, size: Number(amount[1]) * size };
+}
+
 /** Text in quotes, with otherwise invisible stray spaces spelled out. */
 export function quoted(value: string): string {
   const notes = [
@@ -82,9 +119,10 @@ export function quoted(value: string): string {
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-export function listed(items: string[], limit = 2): string {
+/** Pass `total` when `items` is only the start of a longer list. */
+export function listed(items: string[], limit = 2, total = items.length): string {
   const shown = items.slice(0, limit);
-  const rest = items.length - shown.length;
+  const rest = total - shown.length;
   if (rest > 0) return `${shown.join(", ")} and ${rest.toLocaleString("en-US")} more`;
   return shown.length > 1
     ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`

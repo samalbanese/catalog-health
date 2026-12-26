@@ -4,11 +4,13 @@ import {
   count,
   identifier,
   listed,
+  measure,
   optionKey,
   optionKind,
   quoted,
   roundedNumber,
   squash,
+  tidy,
   typeKey,
   vendorKey,
 } from "./words.ts";
@@ -68,6 +70,9 @@ function subject(p: Product, hit: Variant[], singular: string, plural: string): 
   return `${hit.length} of ${p.variants.length} variants ${plural}`;
 }
 
+/** Related products named in a finding. A placeholder SKU can tie thousands together. */
+const RELATED = 6;
+
 /** Adds to a list kept under a key. */
 function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
   const list = map.get(key);
@@ -114,47 +119,130 @@ const decimalSlip = (a: number, b: number) => {
   const ratio = Math.max(a, b) / Math.min(a, b);
   return Math.abs(ratio - 10) < 0.2 || Math.abs(ratio - 100) < 2;
 };
+const isPack = (v: Variant) => v.options.some((o) => PACK.test(o));
 
-const priceOutlier: Check = (shop) => {
+/** How many times bigger (or, for a low price, smaller) a variant is than its siblings, by weight or name. */
+function sizeGap(v: Variant, siblings: Variant[], higher: boolean): number {
+  const times = (own: number, others: number[]) =>
+    higher ? own / Math.max(...others) : Math.min(...others) / own;
+  const usualGrams = median(siblings.map((n) => n.grams ?? 0));
+  const gaps = usualGrams > 0 && v.grams ? [times(v.grams, [usualGrams])] : [];
+  v.options.forEach((option, i) => {
+    const own = measure(option);
+    if (!own?.size) return;
+    const others = siblings.map((n) => measure(n.options[i] ?? "")).filter((m) => m?.kind === own.kind);
+    // Weight has to double to explain a price. A bigger printed size explains it by itself.
+    const gap = others.length
+      ? times(
+          own.size,
+          others.map((m) => m!.size),
+        )
+      : 1;
+    if (gap > 1) gaps.push(Math.max(gap, 2));
+  });
+  return Math.max(1, ...gaps);
+}
+
+/**
+ * Prices that don't fit their siblings. "price-outlier" is a clear mistake: a slipped decimal, or a
+ * price under a sixth of the rest. "price-gap" is any other gap, which may well be on purpose.
+ */
+const pricedApart =
+  (code: "price-outlier" | "price-gap"): Check =>
+  (shop) => {
+    const findings: Finding[] = [];
+    for (const p of shop.products) {
+      if (p.giftCard) continue;
+      const priced = p.variants.filter((v) => v.price !== null && v.price > 0);
+      if (priced.length < 2) continue;
+      const prices = priced.map((v) => v.price!);
+      const pair = priced.length === 2;
+      const usual = pair ? Math.max(...prices) : median(prices);
+      const normal = priced.filter((v) => v.price! <= usual * NEAR && v.price! >= usual / NEAR);
+      // Two thirds must agree before a slipped decimal stands out, three quarters for any other gap.
+      if (!pair && normal.length * 3 < priced.length * 2) continue;
+      const agreed = normal.length >= 3 && normal.length >= priced.length * 0.75;
+      const far = priced.filter((v) => v.price! >= usual * FAR || v.price! <= usual / FAR);
+      const slipped = (v: Variant) => normal.some((n) => decimalSlip(v.price!, n.price!));
+      const odd = far.filter((v) => {
+        const slip = slipped(v);
+        if (!slip && !agreed) return false;
+        if ((slip || v.price! < usual / 6) !== (code === "price-outlier")) return false;
+        if (v.options.some((o) => FREEBIE.test(o)) || isPack(v) || normal.every(isPack)) return false;
+        if (sizeGap(v, normal, v.price! > usual) >= (slip ? 5 : 2)) return false;
+        if (slip) return true;
+        // Marked down on purpose: it still shows an old price that its siblings don't share.
+        if (
+          v.price! < usual &&
+          v.compareAt !== null &&
+          v.compareAt >= usual / NEAR &&
+          !normal.some((n) => n.compareAt === v.compareAt)
+        )
+          return false;
+        // Every "Gold" costing more than every other finish is a price tier, not a typo.
+        return !v.options.some(
+          (o, i) =>
+            !normal.some((n) => n.options[i] === o) &&
+            far.filter((other) => other.options[i] === o).length > 1,
+        );
+      });
+      if (!odd.length) continue;
+      const usualText = normal.find((v) => v.price === usual)!.priceText;
+      const oddText = listed([...new Set(odd.map((v) => v.priceText))]);
+      const slip = odd.every(slipped);
+      const hint = slip ? " That looks like a decimal point in the wrong place." : "";
+      // After a slip, the sibling with the same digits is the price that was meant.
+      const meant = slip ? normal.find((n) => decimalSlip(odd[0].price!, n.price!))!.priceText : usualText;
+      findings.push(
+        pair
+          ? finding(
+              code,
+              p,
+              `${subject(p, odd, "is", "are")} priced at ${oddText} and the other variant at ${usualText}.${hint}`,
+              "Check which of the two prices is right and correct the other.",
+              priced.map((v) => onVariant(v, "price", v.priceText)),
+            )
+          : finding(
+              code,
+              p,
+              `${subject(p, odd, "is", "are")} priced at ${oddText}. The others sit around ${usualText}.${hint}`,
+              code === "price-gap"
+                ? "Correct the price if this is a mistake. If the gap is on purpose, leave it."
+                : `If ${odd.length === 1 ? "it" : "they"} should match the others, change the price to ${meant}.`,
+              odd.map((v) => onVariant(v, "price", v.priceText)),
+            ),
+      );
+    }
+    return { findings };
+  };
+
+const unreadablePrice: Check = (shop) => {
   const findings: Finding[] = [];
   for (const p of shop.products) {
-    if (p.giftCard) continue;
-    const priced = p.variants.filter((v) => v.price !== null && v.price > 0);
-    if (priced.length < 4) continue;
-    const usual = median(priced.map((v) => v.price!));
-    const normal = priced.filter((v) => v.price! <= usual * NEAR && v.price! >= usual / NEAR);
-    // Three quarters must agree before the odd one out means anything.
-    if (normal.length < 3 || normal.length < priced.length * 0.75) continue;
-    const usualGrams = median(normal.map((v) => v.grams ?? 0));
-    const far = priced.filter((v) => v.price! >= usual * FAR || v.price! <= usual / FAR);
-    const odd = far.filter((v) => {
-      if (v.options.some((o) => FREEBIE.test(o) || PACK.test(o))) return false;
-      // A clearance variant that still shows its old price was marked down on purpose.
-      if (v.price! < usual && v.compareAt !== null && v.compareAt >= usual / NEAR) return false;
-      const heavier = usualGrams > 0 && v.grams ? v.grams / usualGrams : 1;
-      if (v.price! > usual ? heavier >= 2 : heavier <= 0.5) return false;
-      // Every "Gold" costing more than every other finish is a price tier, not a typo.
-      return !v.options.some(
-        (o, i) =>
-          !normal.some((n) => n.options[i] === o) && far.filter((other) => other.options[i] === o).length > 1,
-      );
-    });
-    if (!odd.length) continue;
-    const usualText = normal.find((v) => v.price === usual)!.priceText;
-    const prices = listed([...new Set(odd.map((v) => v.priceText))]);
-    const slip = odd.every((v) => decimalSlip(v.price!, usual));
+    const hit = p.variants.filter((v) => v.price === null && v.priceText !== "");
+    if (!hit.length) continue;
+    const texts = listed([...new Set(hit.map((v) => `“${v.priceText}”`))]);
     findings.push(
       finding(
-        "price-outlier",
+        "unreadable-price",
         p,
-        `${subject(p, odd, "is", "are")} priced at ${prices}. The others sit around ${usualText}.${slip ? " That looks like a decimal point in the wrong place." : ""}`,
-        `If ${odd.length === 1 ? "it" : "they"} should match the others, change the price to ${usualText}.`,
-        odd.map((v) => onVariant(v, "price", v.priceText)),
+        `${subject(p, hit, "has", "have")} ${texts} as the price, so it was not checked.`,
+        "Enter the price as a plain number, such as 48.00.",
+        hit.map((v) => onVariant(v, "price", v.priceText)),
       ),
     );
   }
   return { findings };
 };
+
+function firstOthers(products: Iterable<number>, self: number): number[] {
+  const others: number[] = [];
+  for (const i of products) {
+    if (i !== self) others.push(i);
+    if (others.length === RELATED) break;
+  }
+  return others;
+}
 
 const sharedSku: Check = (shop) => {
   const owners = new Map<string, Set<number>>();
@@ -167,13 +255,24 @@ const sharedSku: Check = (shop) => {
       else owners.set(key, new Set([p.index]));
     }
   const findings: Finding[] = [];
+  // Products that share the same SKUs share one set, or thousands of them would each build their own.
+  const sharers = new Map<string, Set<number>>();
   for (const p of shop.products) {
     const hit = p.variants.filter((v) => (owners.get(v.sku.toLowerCase())?.size ?? 0) > 1);
     if (!hit.length) continue;
-    const others = new Set(hit.flatMap((v) => [...owners.get(v.sku.toLowerCase())!]));
-    others.delete(p.index);
-    const names = listed([...others].map((i) => `“${shop.products[i].title}”`));
     const skus = [...new Set(hit.map((v) => v.sku))];
+    const key = skus.join("\n").toLowerCase();
+    let sharing = sharers.get(key);
+    if (!sharing) {
+      sharing = new Set(skus.flatMap((sku) => [...owners.get(sku.toLowerCase())!]));
+      sharers.set(key, sharing);
+    }
+    const others = firstOthers(sharing, p.index);
+    const names = listed(
+      others.map((i) => `“${shop.products[i].title}”`),
+      2,
+      sharing.size - 1,
+    );
     const one = skus.length === 1;
     findings.push(
       finding(
@@ -182,7 +281,7 @@ const sharedSku: Check = (shop) => {
         `${one ? `SKU ${skus[0]} is` : `${skus.length} SKUs here are`} also on ${names}.`,
         `Keep ${one ? "this SKU" : "these SKUs"} on one product and give the other its own.`,
         hit.map((v) => onVariant(v, "sku", v.sku)),
-        { related: [...others] },
+        { related: others },
       ),
     );
   }
@@ -268,12 +367,20 @@ const noImage: Check = (shop) => ({
 
 const COPY = /^copy of\b|\(copy\)$| - copy$/i;
 const TEST =
-  /^(tests?|testing|demo|placeholder|untitled|asdf+|example)([\s_-]*(product|item|listing|title|\d+))*$|\b(test|dummy) (product|listing)\b|\b(do not|don['’]?t) (buy|order|purchase)\b|\bdelete (me|this)\b/i;
+  /^(tests?|testing|placeholder|asdf+)([\s_-]*(product|item|listing|title|\d+))*$|\b(test|dummy) (product|listing)\b|\bdelete (me|this)\b/i;
+/** Real products use these too, so they only count when something else is unfinished. */
+const MAYBE_TEST =
+  /^(demo|untitled|example)([\s_-]*(product|item|listing|title|\d+))*$|\b(do not|don['’]?t) (buy|order|purchase)\b/i;
+const unfinished = (shop: Shop, p: Product) =>
+  (!p.hasImage && has(shop, p, "imageSrc")) ||
+  (!p.descriptionLength && !p.richDescription && has(shop, p, "description")) ||
+  p.variants.some((v) => !v.price);
 
 /** Which leftover this is and the cell that shows it, or null for a normal product. */
-function leftoverOf(p: Product): { says: string; title: boolean } | null {
+function leftoverOf(shop: Shop, p: Product): { says: string; title: boolean } | null {
   if (COPY.test(p.title)) return { says: `The title still says “${p.title}”.`, title: true };
-  if (TEST.test(p.title)) return { says: `“${p.title}” looks like a test product.`, title: true };
+  if (TEST.test(p.title) || (MAYBE_TEST.test(p.title) && unfinished(shop, p)))
+    return { says: `“${p.title}” looks like a test product.`, title: true };
   if (p.loremIpsum) return { says: "The description still has “lorem ipsum” filler in it.", title: false };
   return null;
 }
@@ -281,7 +388,7 @@ function leftoverOf(p: Product): { says: string; title: boolean } | null {
 const leftover: Check = (shop) => {
   const findings: Finding[] = [];
   for (const p of shop.products) {
-    const found = p.onStore ? leftoverOf(p) : null;
+    const found = p.onStore ? leftoverOf(shop, p) : null;
     if (!found) continue;
     findings.push(
       finding(
@@ -332,15 +439,17 @@ function use(usage: Usage, key: string, value: string, product: number) {
   else group.set(value, new Set([product]));
 }
 
-/** The most used spelling comes first. A tie goes to the one that is neatly written. */
-function ranked(spellings: Map<string, Set<number>>) {
-  const untidy = (s: string) =>
-    (s === s.trim() && !/\s{2}/.test(s) ? 0 : 2) + (/^[\p{Lu}\p{N}]/u.test(s.trim()) ? 0 : 1);
-  return [...spellings]
+/** The most used spelling once stray spaces are gone. A tie goes to the one with a capital. */
+function preferred(spellings: Map<string, Set<number>>) {
+  const clean = new Map<string, Set<number>>();
+  for (const [value, products] of spellings)
+    clean.set(tidy(value), new Set([...(clean.get(tidy(value)) ?? []), ...products]));
+  const plain = (s: string) => (/^[\p{Lu}\p{N}]/u.test(s) ? 0 : 1);
+  return [...clean]
     .map(([value, products]) => ({ value, products: products.size }))
     .sort(
-      (a, b) => b.products - a.products || untidy(a.value) - untidy(b.value) || (a.value < b.value ? -1 : 1),
-    );
+      (a, b) => b.products - a.products || plain(a.value) - plain(b.value) || (a.value < b.value ? -1 : 1),
+    )[0];
 }
 
 /** Keeps the keys written more than one way: the best spelling of each, and the list to show. */
@@ -349,12 +458,27 @@ function clashes(usage: Usage, labelOf: (key: string) => string) {
   const groups: SpellingGroup[] = [];
   for (const [key, group] of usage) {
     if (group.size < 2) continue;
-    const spellings = ranked(group);
-    best.set(key, spellings[0]);
-    groups.push({ label: labelOf(key), spellings });
+    const top = preferred(group);
+    best.set(key, top);
+    const spellings = [...group].map(([value, products]) => ({ value, products: products.size }));
+    const rank = (s: { value: string; products: number }) => (s.value === top.value ? Infinity : s.products);
+    groups.push({ label: labelOf(key), spellings: spellings.sort((a, b) => rank(b) - rank(a)) });
   }
   const size = (g: SpellingGroup) => g.spellings.reduce((n, s) => n + s.products, 0);
   return { best, spellings: groups.sort((a, b) => size(b) - size(a)) };
+}
+
+/** What to say about one spelling: a stray space, or a different spelling from the rest of the shop. */
+function respell(label: string, value: string, top: { value: string; products: number }, where = "") {
+  if (tidy(value) === top.value)
+    return {
+      says: `${label} is ${quoted(value)} here, so it is not the same as a plain “${top.value}”.`,
+      fix: `Retype it as “${top.value}”${where}, without the stray space.`,
+    };
+  return {
+    says: `${label} is ${quoted(value)} here. ${count(top.products, "product")} in your shop ${top.products === 1 ? "uses" : "use"} “${top.value}”.`,
+    fix: `Change it to “${top.value}”${where}.`,
+  };
 }
 
 const optionSpelling: Check = (shop) => {
@@ -385,13 +509,13 @@ const optionSpelling: Check = (shop) => {
         if (top && top.value !== value) push(wrong, value, v);
       }
       for (const [value, hit] of wrong) {
-        const top = best.get(keyOf(name, value))!;
+        const { says, fix } = respell(name, value, best.get(keyOf(name, value))!, " in Shopify admin");
         findings.push(
           finding(
             "option-spelling",
             p,
-            `${name} is ${quoted(value)} here. ${top.products === 1 ? "The other spelling in your shop is" : `${count(top.products, "product")} in your shop use`} ${quoted(top.value)}.`,
-            `Change it to “${top.value.trim()}” in Shopify admin.`,
+            says,
+            fix,
             hit.map((v) => onVariant(v, `option${(slot + 1) as 1 | 2 | 3}Value`, value)),
             { key: `${slot}:${value}` },
           ),
@@ -419,15 +543,8 @@ const fieldSpelling =
     for (const p of shop.products) {
       const top = best.get(keyOf(p[field]));
       if (!top || top.value === p[field]) continue;
-      findings.push(
-        finding(
-          code,
-          p,
-          `${label} is ${quoted(p[field])} here. ${count(top.products, "product")} ${top.products === 1 ? "uses" : "use"} ${quoted(top.value)}.`,
-          `Change it to “${top.value.trim()}”.`,
-          [onProduct(p, field, p[field])],
-        ),
-      );
+      const { says, fix } = respell(label, p[field], top);
+      findings.push(finding(code, p, says, fix, [onProduct(p, field, p[field])]));
     }
     return { findings, spellings };
   };
@@ -497,7 +614,7 @@ const missingBarcode: Check = (shop) => {
   return {
     findings,
     notes: [
-      `${count(skip.size, "product")} from ${names} ${skip.size === 1 ? "has" : "have"} no barcode. Nothing from ${makers.length === 1 ? "that vendor" : "those vendors"} ever does, so they were taken as handmade or own-brand and left alone.`,
+      `${count(skip.size, "product")} from ${names} ${skip.size === 1 ? "has" : "have"} no barcode. Nothing from ${makers.length === 1 ? "that vendor" : "those vendors"} ever does, so they were taken as handmade or own-brand and left alone. If you resell ${makers.length === 1 ? "this brand" : "any of these brands"}, add the barcodes from the packaging.`,
     ],
   };
 };
@@ -505,10 +622,12 @@ const missingBarcode: Check = (shop) => {
 const duplicateTitle: Check = (shop) => {
   const titles = new Map<string, Product[]>();
   for (const p of shop.products)
-    if (p.onStore && p.title && !leftoverOf(p)) push(titles, `${squash(p.title)}\n${vendorKey(p.vendor)}`, p);
+    if (p.onStore && p.title && !leftoverOf(shop, p))
+      push(titles, `${squash(p.title)}\n${vendorKey(p.vendor)}`, p);
   const findings: Finding[] = [];
   for (const group of titles.values()) {
     if (group.length < 2) continue;
+    const start = group.slice(0, RELATED + 1).map((p) => p.index);
     const others = group.length === 2 ? "Another product is" : `${group.length - 1} other products are`;
     for (const p of group)
       findings.push(
@@ -518,7 +637,7 @@ const duplicateTitle: Check = (shop) => {
           `${others} also called “${p.title}”.`,
           "Add what makes this one different, such as the color, size or material.",
           [onProduct(p, "title", p.title)],
-          { related: group.filter((o) => o !== p).map((o) => o.index) },
+          { related: firstOthers(start, p.index) },
         ),
       );
   }
@@ -589,7 +708,7 @@ const missingSeo: Check = (shop) => {
 
 export const RUN: Record<Code, Check> = {
   "zero-price": zeroPrice,
-  "price-outlier": priceOutlier,
+  "price-outlier": pricedApart("price-outlier"),
   "shared-sku": sharedSku,
   "zero-weight": zeroWeight,
   "compare-at": compareAt,
@@ -599,6 +718,8 @@ export const RUN: Record<Code, Check> = {
   "option-spelling": optionSpelling,
   "short-description": shortDescription,
   "missing-barcode": missingBarcode,
+  "price-gap": pricedApart("price-gap"),
+  "unreadable-price": unreadablePrice,
   "duplicate-title": duplicateTitle,
   "missing-sku": missingSku,
   "type-spelling": fieldSpelling("type-spelling", "type", "Product type", typeKey),

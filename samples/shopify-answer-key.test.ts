@@ -25,7 +25,7 @@ it("finds exactly the problems planted in the sample shop, under both sets of co
   const made = generateShop(SHOP_OPTIONS);
 
   expect(shopCsv(made.products, "current")).toBe(sample);
-  expect(new Set(answers.map((a) => a.split(" | ")[0])).size).toBe(17);
+  expect(new Set(answers.map((a) => a.split(" | ")[0])).size).toBe(18);
   expect(found(sample)).toEqual(answers);
   expect(found(shopCsv(made.products, "classic"))).toEqual(answers);
 });

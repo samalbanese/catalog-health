@@ -44,6 +44,8 @@ export const SEVERITIES: readonly Severity[] = ["money", "sales", "tidy"];
 export type Code =
   | "zero-price"
   | "price-outlier"
+  | "price-gap"
+  | "unreadable-price"
   | "shared-sku"
   | "zero-weight"
   | "compare-at"
@@ -114,6 +116,8 @@ export interface Shop {
   archived: number;
   /** Any other status that is not "active", such as "unlisted". */
   otherStatus: number;
+  /** Handles whose title row is in none of the files, so most of the product is missing. */
+  cutOff: number;
   /** Products that turned up again in a later file. The first copy is the one checked. */
   repeated: number;
 }
@@ -143,11 +147,11 @@ export interface Finding {
   /** One plain sentence saying what to change. */
   fix: string;
   cells: Cell[];
-  /** Other products involved, by index. */
+  /** The first few other products involved, by index. `problem` says how many there are. */
   related: number[];
 }
 
-/** One value written several ways. The first spelling is the most common, and the suggested one. */
+/** One value written several ways. The suggested spelling comes first, then the most used. */
 export interface SpellingGroup {
   label: string;
   spellings: { value: string; products: number }[];
@@ -188,6 +192,7 @@ export interface Report {
     draft: number;
     archived: number;
     otherStatus: number;
+    cutOff: number;
     /** Products by their worst problem. Optional items do not count. */
     worst: Record<Severity, number>;
     clean: number;

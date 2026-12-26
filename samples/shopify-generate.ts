@@ -347,8 +347,9 @@ export function generateShop({ seed, products: target }: typeof SHOP_OPTIONS) {
     (p) => isShirt(p) && noSale(p),
     (p, i) => {
       const v = rng.pick(p.variants);
-      v.price = times(v.price, i % 5 === 4 ? 10 : 0.1);
-      mark("price-outlier", p, "price", v.price, v);
+      const gap = i % 5 === 3;
+      v.price = times(v.price, gap ? 3 : i % 5 === 4 ? 10 : 0.1);
+      mark(gap ? "price-gap" : "price-outlier", p, "price", v.price, v);
     },
   );
   let partner: MadeProduct | null = null;
