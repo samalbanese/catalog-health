@@ -862,11 +862,11 @@ export function TitleReview() {
             <nav aria-label="Studio">
               <a
                 className="navbtn"
-                href="?shopify"
+                href="https://slippeddecimal.samalbanese.com/"
                 target={real || handled ? "_blank" : undefined}
                 rel="noopener"
               >
-                Shopify X-ray
+                Shopify check
               </a>
               <a
                 className="navbtn desk"
@@ -960,8 +960,12 @@ export function TitleReview() {
               Local only · Reloading clears decisions
             </span>
             <div className="links">
-              <a href="?shopify" target={real || handled ? "_blank" : undefined} rel="noopener">
-                X-ray a Shopify shop
+              <a
+                href="https://slippeddecimal.samalbanese.com/"
+                target={real || handled ? "_blank" : undefined}
+                rel="noopener"
+              >
+                Check a Shopify shop
               </a>
               <a href="?audit" target={real || handled ? "_blank" : undefined} rel="noopener">
                 Work with Sam
