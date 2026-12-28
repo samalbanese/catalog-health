@@ -6,6 +6,7 @@ import Papa from "papaparse";
 for (const width of [390, 1440]) {
   test("title review is the front door at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("146 extra characters");
     await expect(page.getByRole("button", { name: "Compare titles" })).toBeInViewport({ ratio: 1 });
