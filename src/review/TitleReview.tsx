@@ -58,8 +58,6 @@ const nameOf = (c: Case) =>
   c.base
     .slice(0, -(", " + c.row.fields.color_name + ", " + c.row.fields.size_name).length)
     .replace(/^Westbrook & Co\. /, "");
-const sizeOf = (s: string) =>
-  ({ XS: "Extra small", S: "Small", M: "Medium", L: "Large", XL: "Extra large" })[s] || s;
 function Art({ c, real }: { c: Case; real: boolean }) {
   const pos: Record<number, string> = { 64: "100% 0%", 259: "0% 0%", 285: "50% 100%" };
   return real ? (
@@ -70,12 +68,12 @@ function Art({ c, real }: { c: Case; real: boolean }) {
 }
 const shots = [0, 2700, 6600, 10600, 14800, 18500, 22800];
 const labels = [
-  "Start with the medium jacket.",
-  "Now look at small. Same jacket, different title.",
-  "Three other sizes use the same product name.",
-  "Review the six details before cutting them.",
-  "Small goes from 193 characters to 47.",
-  "The same copy turns up on a dress and a shirt.",
+  "The medium jacket has a 47-character title.",
+  "Size S has a whole extra paragraph.",
+  "Three other sizes agree on the product name.",
+  "Decide which details belong in the title.",
+  "Approve the shorter title. Only the copy changes.",
+  "The shirt has no parent SKU. Leave it for review.",
 ];
 export function TitleReview() {
   const [snapshot, setSnapshot] = useState<File | null>(null);
@@ -105,6 +103,7 @@ export function TitleReview() {
     [source, setSource] = useState("");
   const [mode, setMode] = useState("all"),
     [busy, setBusy] = useState(false);
+  const [followUpSku, setFollowUpSku] = useState("");
   const [time, setTime] = useState(-1),
     [paused, setPaused] = useState(false);
   const popup = useRef<HTMLDialogElement>(null);
@@ -212,6 +211,12 @@ export function TitleReview() {
     setTime(0);
     window.scrollTo(0, 0);
   }
+  function tryFollowUp(sku: string) {
+    setOther(null);
+    setFollowUpSku(sku);
+    setMode("all");
+    move("verify");
+  }
   useEffect(() => {
     if (dialog) popup.current?.showModal();
     else popup.current?.close();
@@ -298,12 +303,14 @@ export function TitleReview() {
               ? "On hold"
               : selected.reason
                 ? "Needs review"
-                : "Title comparison"}
+                : !isOwn && num === 64
+                  ? "Sample catalog · Jacket titles by size"
+                  : "Product title comparison"}
         </div>
         <h1>
           {!target ? (
             <>
-              {sizeOf(active.fields.size_name)} has <em>{length(displayTitle)} characters.</em>
+              Size {active.fields.size_name} has <em>{length(displayTitle)} characters.</em>
             </>
           ) : after ? (
             <>
@@ -320,7 +327,7 @@ export function TitleReview() {
             </>
           ) : (
             <>
-              {sizeOf(fields.size_name)} has <em>{long} extra characters.</em>
+              Size {fields.size_name} has <em>{long} extra characters.</em>
             </>
           )}
         </h1>
@@ -351,11 +358,15 @@ export function TitleReview() {
               );
             })}
           </div>
-        ) : (
+        ) : selected.reason ? (
           <p>
             {selected.reason}.{" "}
             {keys.length > 1 ? "The same wording appears in " + keys.length + " titles. " : ""}Check the
             product record before removing any details.
+          </p>
+        ) : (
+          <p>
+            {selected.support.length} other titles in this family use the same product name in other colors.
           </p>
         )}
         <div className="titleBox">
@@ -428,10 +439,20 @@ export function TitleReview() {
             <I n="arrow" />
           </button>
         )}
-        {result && (
+        {target && result && (
           <div className="hint">
             {after ? "Only the local copy changed. The original is in your log." : result.reason}
           </div>
+        )}
+        {target && after && !demo && (
+          <button
+            className="hint followUp"
+            onClick={() => (isOwn ? openModal("check") : tryFollowUp(fields.item_sku))}
+          >
+            <I n="clock" />
+            {isOwn ? "Compare with another export" : "See what happens in the next sample export"}
+            <I n="arrow" />
+          </button>
         )}
       </>
     );
@@ -713,14 +734,7 @@ export function TitleReview() {
                 Save check file
               </button>
               {!isOwn && (
-                <button
-                  className="plain"
-                  onClick={() => {
-                    setOther(null);
-                    setMode("all");
-                    move("verify");
-                  }}
-                >
+                <button className="plain" onClick={() => tryFollowUp(ledger.repairs[0].sku)}>
                   Try a sample follow-up
                   <I n="arrow" />
                 </button>
@@ -739,7 +753,7 @@ export function TitleReview() {
       feeds: { Channel: base.repairs.map((r) => r.after) },
     });
     const first = base.repairs.map((r) => r.after),
-      last = base.repairs.map((r, i) => (i === 0 && mode !== "clean" ? r.before : r.after));
+      last = base.repairs.map((r) => (r.sku === followUpSku && mode !== "clean" ? r.before : r.after));
     const data = other
       ? record(ledger, { at: Date.now(), feeds: { Channel: observe(ledger, other.rows, other.mapping) } })
       : record(prev, {
@@ -764,7 +778,7 @@ export function TitleReview() {
             </>
           ) : (
             <>
-              The paragraph <em>came back.</em>
+              The original title <em>came back.</em>
             </>
           )}
         </h1>
@@ -784,7 +798,7 @@ export function TitleReview() {
             <p>
               The previous channel export matched.{" "}
               {mode === "all"
-                ? "The first difference appears after formatting. Ask the template owner to investigate."
+                ? "The supplier file still has the approved title. The original first reappears after formatting. Check the export template."
                 : mode === "one"
                   ? "The old title returned. Without upstream files, we cannot tell where."
                   : "All three files still match the approved titles."}
@@ -807,9 +821,15 @@ export function TitleReview() {
             {!other && (
               <div className="flow">
                 {x.readings.map((v, i) => (
-                  <div key={i}>
+                  <div
+                    key={i}
+                    className={typeof v !== "string" ? "" : v === x.repair.after ? "matched" : "changed"}
+                  >
                     <div className="meta">{["Supplier", "After formatting", "Channel"][i]}</div>
                     <b>{typeof v === "string" ? length(v) + " characters" : "No file"}</b>
+                    {typeof v === "string" && (
+                      <span>{v === x.repair.after ? "Approved title" : "Original title"}</span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -861,14 +881,6 @@ export function TitleReview() {
           {!demo ? (
             <nav aria-label="Studio">
               <a
-                className="navbtn"
-                href="https://slippeddecimal.samalbanese.com/"
-                target={real || handled ? "_blank" : undefined}
-                rel="noopener"
-              >
-                Shopify check
-              </a>
-              <a
                 className="navbtn desk"
                 href="?workspace"
                 target={real || handled ? "_blank" : undefined}
@@ -878,7 +890,7 @@ export function TitleReview() {
               </a>
               <button className="navbtn" onClick={watch}>
                 <I n="play" />
-                Watch demo
+                Watch demo <span aria-hidden="true">23s</span>
               </button>
               <button className="navbtn load" onClick={() => openModal("open")}>
                 <I n="up" />
@@ -960,6 +972,9 @@ export function TitleReview() {
               Local only · Reloading clears decisions
             </span>
             <div className="links">
+              <a href="https://github.com/samalbanese/catalog-health" target="_blank" rel="noopener">
+                Source on GitHub
+              </a>
               <a
                 href="https://slippeddecimal.samalbanese.com/"
                 target={real || handled ? "_blank" : undefined}
@@ -968,7 +983,7 @@ export function TitleReview() {
                 Check a Shopify shop
               </a>
               <a href="?audit" target={real || handled ? "_blank" : undefined} rel="noopener">
-                Work with Sam
+                Work with Sam Albanese
               </a>
               <a href="?verify" target={real || handled ? "_blank" : undefined} rel="noopener">
                 Resume a saved repair check
@@ -978,8 +993,7 @@ export function TitleReview() {
               </a>
             </div>
             <span>
-              {real ? "Private CSV" : "Synthetic data · Illustrative apparel"} &nbsp; / &nbsp;{" "}
-              {file.rows.length} rows
+              {real ? "Private CSV" : "Sample data"} &nbsp; / &nbsp; {file.rows.length} rows
             </span>
           </footer>
         )}

@@ -20,6 +20,7 @@ const js = script
 if (!js.includes("URL.createObjectURL(new Blob([Uint8Array") || css.includes("/assets/"))
   throw Error("Vite asset layout changed. Check worker and font paths.");
 const page = html
+  .replace('href="/studio.svg"', 'href="data:image/svg+xml;base64,' + assets("/studio.svg") + '"')
   .replace(
     /<script .*?<\/script>/,
     () => '<script type="module">' + js.replace(/<\/script/gi, "<\\/script") + "</script>",

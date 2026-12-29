@@ -3,15 +3,27 @@
 [![CI](https://github.com/samalbanese/catalog-health/actions/workflows/ci.yml/badge.svg)](https://github.com/samalbanese/catalog-health/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Find what's broken in a product catalog before a marketplace does.** Drop in a marketplace product file and every row is checked for broken variation families, missing attributes, duplicates, and title and bullet problems. You get a health score, the problems grouped by family, and a fix list you can hand to whoever owns the data.
+**One jacket comes in four sizes. Why does only the small have a 193-character title?**
 
-Your file is read in your browser tab and never uploaded.
+[Try the interactive review](https://catalog.samalbanese.com/) · [Check your own catalog](https://catalog.samalbanese.com/?workspace) · [About Sam Albanese](https://samalbanese.com/)
 
-[Try the guided title review](https://catalog.samalbanese.com/) or [open the full workspace](https://catalog.samalbanese.com/?workspace).
+Studio helps marketplace teams catch catalog errors, review repairs and check whether they survived the next export. It’s free and open source. Your file stays in your browser. No account or marketplace connection required.
 
-The homepage opens a synthetic jacket example. Choose **Watch demo** to see one review in 23 seconds. **Open CSV** scans up to 5,000 rows (5 MB, UTF-8) for titles with at least 20 characters of extra text after the color and size. It uses the same family evidence as the listing editor. Uncertain cases can be held. Download approved changes or open a separate copy in the full workspace from **Changes**. Reloading clears the review.
+[![The sample jacket has title lengths of 48, 193, 47 and 47 characters across four sizes. Open the interactive review.](public/jacket-review.png)](https://catalog.samalbanese.com/)
 
-The full workspace supports larger files, spreadsheet imports, custom column mapping, catalog checks and repair history. The [audit](https://catalog.samalbanese.com/?audit), [repair replay](https://catalog.samalbanese.com/?replay) and [saved checks](https://catalog.samalbanese.com/?verify) have direct links.
+### Try it without a file
+
+Choose **Watch demo** for a 23-second tour, or try the fictional Westbrook catalog yourself.
+
+1. **Compare titles** shows how the other sizes were named. **Preview edit** lets you keep individual details or rewrite the title. Approve the suggestion as shown to take size S from 193 characters to 47 in a local copy.
+2. **See what happens in the next sample export** shows a simulated week later. The supplier file still has 47 characters. The old 193-character title first reappears after formatting. Choose **Channel only** to see why a single file can't tell you where it changed.
+3. **Flagged** shows the same paragraph on a dress and a shirt. The shirt has no parent SKU to tie it to other sizes, so Studio holds off on suggesting an edit. You can record a reason for review.
+
+### Bring your own catalog
+
+**Open CSV** checks up to 5,000 rows (5 MB, UTF-8) for titles with at least 20 extra characters after the color and size. It uses the same evidence as the listing editor. From **Changes**, download a reviewed CSV and decision log or open a separate copy in the full workspace. Reloading clears the review.
+
+The [full workspace](https://catalog.samalbanese.com/?workspace) supports larger files, spreadsheet imports, custom column mapping, catalog checks and repair history. The [audit](https://catalog.samalbanese.com/?audit), [repair replay](https://catalog.samalbanese.com/?replay) and [saved checks](https://catalog.samalbanese.com/?verify) have direct links.
 
 ![The sample catalog loads and scores 86 out of 100 with 66 problems, a strip marks where they sit in the file, filters narrow the list to variation families, and one family opens to show a child that repeats another child's size and color](.github/demo.webp)
 
@@ -80,7 +92,7 @@ Try it with the **sample catalog**: an invented apparel brand, Westbrook & Co., 
 
 ## How it checks
 
-Every check is a plain rule, so the same file always gets the same result. No AI is involved.
+The health score comes from the rules below. The same file and rule set give the same result. Optional model suggestions in the workspace only affect the score if you approve an edit and run the checks again.
 
 | Check                   | Severity | Fires when                                                                                                             |
 | ----------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
