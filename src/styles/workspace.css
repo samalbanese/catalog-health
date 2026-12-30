@@ -1419,7 +1419,19 @@ select {
 }
 
 /* Standalone repair verification page */
+:has(> .standalone-verify) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+:has(> .standalone-verify) > :is(.mast, .standalone-verify, .foot) {
+  width: 100%;
+}
+
 .standalone-verify {
+  flex: 1 0 auto;
   max-width: 1120px;
   padding-top: clamp(32px, 5vw, 56px);
   padding-bottom: 72px;
@@ -1469,7 +1481,7 @@ select {
   line-height: 0.98;
 }
 
-.replay-head p {
+.replay-head > p {
   max-width: 360px;
   font-size: 18px;
   color: var(--muted);
