@@ -1,10 +1,10 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { exampleRules, type Row } from "@samalbanese/catalog-rules";
-import type { Mapping } from "../parse/headers";
+import { compare, predict, statuses, targets } from "../intelligence";
 import { createChecker, type Loaded } from "../parse/client";
-import { compare, statuses, predict, targets } from "../intelligence";
+import type { Mapping } from "../parse/headers";
 import { catalogCsv, type Change } from "../repairs";
-import { sampleFile, downloadText } from "../sample";
+import { downloadText, sampleFile } from "../sample";
 import { FIELD_LABELS } from "./labels";
 import { MappingStep } from "./MappingStep";
 
@@ -12,53 +12,63 @@ interface Source {
   rows: Row[];
   mapping: Mapping;
 }
+
 interface Previous extends Source {
   name: string;
 }
+
 function Deltas({ previous, rows, mapping }: { previous: Previous } & Source) {
   const { groups, shared, oneSided } = useMemo(
     () => compare(previous.rows, rows, previous.mapping, mapping),
     [previous, rows, mapping],
   );
-  const [status, choose] = useState("Differences"),
-    [query, search] = useState(""),
-    [limit, more] = useState(30);
+  const [statusFilter, setStatusFilter] = useState("Differences");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(30);
+
   const filtered = groups.filter(
-    (g) =>
-      (status === "Differences" ? g.status !== "Unchanged" : status === g.status) &&
-      g.sku.toLowerCase().includes(query.trim().toLowerCase()),
+    (group) =>
+      (statusFilter === "Differences" ? group.status !== "Unchanged" : statusFilter === group.status) &&
+      group.sku.toLowerCase().includes(searchQuery.trim().toLowerCase()),
   );
+
   function exportCsv() {
     const data = [
       ["sku", "status", "previous_rows", "current_rows", "field", "previous_value", "current_value"],
     ];
-    for (const g of filtered) {
+    for (const group of filtered) {
       const base = [
-        g.sku,
-        g.status,
-        g.past.map((r) => r.rowNumber).join(" "),
-        g.current.map((r) => r.rowNumber).join(" "),
+        group.sku,
+        group.status,
+        group.past.map((row) => row.rowNumber).join(" "),
+        group.current.map((row) => row.rowNumber).join(" "),
       ];
-      if (g.fields.length)
-        for (const f of g.fields) data.push([...base, f, g.past[0].fields[f], g.current[0].fields[f]]);
-      else data.push([...base, "", "", ""]);
+      if (group.fields.length) {
+        for (const field of group.fields) {
+          data.push([...base, field, group.past[0].fields[field], group.current[0].fields[field]]);
+        }
+      } else {
+        data.push([...base, "", "", ""]);
+      }
     }
     downloadText("catalog-differences.csv", catalogCsv(data), "text/csv");
   }
+
   return (
     <>
       <div className="stats">
-        {statuses.map((s) => (
+        {statuses.map((status) => (
           <button
-            key={s}
-            aria-pressed={status === s}
+            type="button"
+            key={status}
+            aria-pressed={statusFilter === status}
             onClick={() => {
-              choose(s === status ? "Differences" : s);
-              more(30);
+              setStatusFilter(status === statusFilter ? "Differences" : status);
+              setVisibleLimit(30);
             }}
           >
-            <strong>{groups.filter((g) => g.status === s).length}</strong>
-            {s}
+            <strong>{groups.filter((group) => group.status === status).length}</strong>
+            {status}
           </button>
         ))}
       </div>
@@ -66,9 +76,7 @@ function Deltas({ previous, rows, mapping }: { previous: Previous } & Source) {
         {shared.length} shared fields compared by exact SKU. Blank and duplicate SKUs are grouped as
         ambiguous.{" "}
         {oneSided.length > 0 &&
-          "Skipped columns present on just one side: " +
-            oneSided.map((f) => FIELD_LABELS[f]).join(", ") +
-            ". "}
+          `Skipped columns present on just one side: ${oneSided.map((f) => FIELD_LABELS[f]).join(", ")}. `}
         {!shared.length && "Only SKU membership can be checked."}
       </p>
       <div className="editTools">
@@ -76,61 +84,63 @@ function Deltas({ previous, rows, mapping }: { previous: Previous } & Source) {
           Find SKU
           <input
             type="search"
-            value={query}
+            value={searchQuery}
             onChange={(e) => {
-              search(e.target.value);
-              more(30);
+              setSearchQuery(e.target.value);
+              setVisibleLimit(30);
             }}
           />
         </label>
         <button
+          type="button"
           className="btn"
           onClick={() => {
-            choose("Differences");
-            search("");
-            more(30);
+            setStatusFilter("Differences");
+            setSearchQuery("");
+            setVisibleLimit(30);
           }}
         >
           All differences
         </button>
-        <button className="btn btn-primary" disabled={!filtered.length} onClick={exportCsv}>
+        <button type="button" className="btn btn-primary" disabled={!filtered.length} onClick={exportCsv}>
           Export comparison CSV
         </button>
       </div>
       <p className="mono">
-        {status} · {filtered.length} groups
+        {statusFilter} · {filtered.length} groups
       </p>
-      {filtered.slice(0, limit).map((g) => (
-        <div className="changeLine" key={g.sku}>
+      {filtered.slice(0, visibleLimit).map((group) => (
+        <div className="changeLine" key={group.sku}>
           <div>
-            <b>{g.sku || "Missing SKU"}</b>
-            <small>{g.status}</small>
+            <b>{group.sku || "Missing SKU"}</b>
+            <small>{group.status}</small>
           </div>
           <div>
             <small>
-              Previous rows {g.past.map((r) => r.rowNumber).join(", ") || "—"} → Current rows{" "}
-              {g.current.map((r) => r.rowNumber).join(", ") || "—"}
+              Previous rows {group.past.map((row) => row.rowNumber).join(", ") || "—"} → Current rows{" "}
+              {group.current.map((row) => row.rowNumber).join(", ") || "—"}
             </small>
-            {g.fields.map((f) => (
-              <p key={f}>
-                <strong>{FIELD_LABELS[f]}</strong> <del>{g.past[0].fields[f] || "Blank"}</del> →{" "}
-                <ins>{g.current[0].fields[f] || "Blank"}</ins>
+            {group.fields.map((field) => (
+              <p key={field}>
+                <strong>{FIELD_LABELS[field]}</strong> <del>{group.past[0].fields[field] || "Blank"}</del> →{" "}
+                <ins>{group.current[0].fields[field] || "Blank"}</ins>
               </p>
             ))}
-            {g.status !== "Ambiguous" && !g.fields.length && (
-              <p>{(g.current[0] ?? g.past[0]).fields.item_name}</p>
+            {group.status !== "Ambiguous" && !group.fields.length && (
+              <p>{(group.current[0] ?? group.past[0]).fields.item_name}</p>
             )}
           </div>
         </div>
       ))}
-      {limit < filtered.length && (
-        <button className="btn" onClick={() => more(limit + 30)}>
+      {visibleLimit < filtered.length && (
+        <button type="button" className="btn" onClick={() => setVisibleLimit(visibleLimit + 30)}>
           Show more differences
         </button>
       )}
     </>
   );
 }
+
 export function Versions({
   rows,
   mapping,
@@ -139,10 +149,11 @@ export function Versions({
   active,
 }: Source & { active: boolean; name: string; sample: boolean }) {
   const worker = useRef<ReturnType<typeof createChecker> | null>(null);
-  const [previous, save] = useState<Previous>(),
-    [pending, setPending] = useState(false),
-    [error, fail] = useState("");
+  const [previous, setPrevious] = useState<Previous>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   const [manual, setManual] = useState<{ file: File; data: Loaded }>();
+
   useEffect(
     () => () => {
       worker.current?.dispose();
@@ -150,14 +161,16 @@ export function Versions({
     },
     [],
   );
+
   function clear() {
     worker.current?.dispose();
     worker.current = null;
-    save(undefined);
+    setPrevious(undefined);
     setPending(false);
     setManual(undefined);
-    fail("");
+    setError("");
   }
+
   async function read(file: File, columns?: Mapping) {
     if (!columns) {
       clear();
@@ -179,9 +192,9 @@ export function Versions({
       }
       const result = await client.check(columns, exampleRules);
       if (client !== worker.current) return;
-      save({ name: file.name, rows: result.rows, mapping: columns });
+      setPrevious({ name: file.name, rows: result.rows, mapping: columns });
     } catch (e) {
-      if (worker.current === client) fail((e as Error).message);
+      if (worker.current === client) setError((e as Error).message);
     } finally {
       if (client === worker.current) {
         setPending(false);
@@ -193,6 +206,7 @@ export function Versions({
       }
     }
   }
+
   return (
     <div className="deskPanel">
       <h3>Compare catalogs</h3>
@@ -214,12 +228,12 @@ export function Versions({
           />
         </label>
         {sample && (
-          <button className="btn" onClick={() => read(sampleFile())}>
+          <button type="button" className="btn" onClick={() => read(sampleFile())}>
             Use original sample
           </button>
         )}
         {(previous || pending || manual) && (
-          <button className="link" onClick={clear}>
+          <button type="button" className="link" onClick={clear}>
             Clear comparison
           </button>
         )}
@@ -230,7 +244,7 @@ export function Versions({
         <MappingStep
           loaded={manual.data}
           fileName={manual.file.name}
-          onRun={(m) => read(manual.file, m)}
+          onRun={(nextMapping) => read(manual.file, nextMapping)}
           onCancel={clear}
         />
       )}
@@ -246,6 +260,7 @@ export function Versions({
     </div>
   );
 }
+
 export function Enrich({
   rows,
   mapping,
@@ -253,23 +268,29 @@ export function Enrich({
   dirty,
 }: Source & { dirty: (value: boolean) => void; apply: (batch: Change[]) => void }) {
   const { predictions, missing } = useMemo(() => predict(rows, mapping), [rows, mapping]);
-  const [selected, select] = useState(new Map<number, string>());
+  const [selected, setSelected] = useState(new Map<number, string>());
+  const [visibleLimit, setVisibleLimit] = useState(30);
+  const [fieldFilter, setFieldFilter] = useState("");
+  const [confirming, setConfirming] = useState(false);
+
   useEffect(() => {
     dirty(selected.size > 0);
     return () => dirty(false);
   }, [selected.size, dirty]);
-  const products = useMemo(() => new Map(rows.map((r) => [r.rowNumber, r.fields])), [rows]);
-  const [limit, more] = useState(30);
-  const [filter, pick] = useState("");
-  const visible = predictions.map((p, i) => ({ ...p, i })).filter((p) => !filter || p.edit.field === filter);
-  const [confirm, review] = useState(false);
-  const batch = [...selected].map(([i, value]) => ({ ...predictions[i].edit, after: value.trim() }));
-  function update(i: number, v?: string) {
+
+  const products = useMemo(() => new Map(rows.map((row) => [row.rowNumber, row.fields])), [rows]);
+  const visible = predictions
+    .map((prediction, index) => ({ ...prediction, index }))
+    .filter((prediction) => !fieldFilter || prediction.edit.field === fieldFilter);
+  const batch = [...selected].map(([index, value]) => ({ ...predictions[index].edit, after: value.trim() }));
+
+  function updateSelection(index: number, value?: string) {
     const next = new Map(selected);
-    if (v === undefined) next.delete(i);
-    else next.set(i, v);
-    select(next);
+    if (value === undefined) next.delete(index);
+    else next.set(index, value);
+    setSelected(next);
   }
+
   return (
     <div className="deskPanel">
       <h3>Attribute enrichment</h3>
@@ -292,24 +313,25 @@ export function Enrich({
           {missing - predictions.length}
         </div>
       </div>
-      {confirm ? (
+
+      {confirming ? (
         <>
           <h3>Confirm selected values</h3>
-          {batch.map((e) => (
-            <div className="changeLine" key={e.row + ":" + e.field}>
+          {batch.map((edit) => (
+            <div className="changeLine" key={`${edit.row}:${edit.field}`}>
               <strong>
-                {e.sku} · Row {e.row}
+                {edit.sku} · Row {edit.row}
               </strong>
               <span>
-                {FIELD_LABELS[e.field]} → <ins>{e.after}</ins>
+                {FIELD_LABELS[edit.field]} → <ins>{edit.after}</ins>
               </span>
             </div>
           ))}
           <div className="row-actions">
-            <button className="btn btn-primary" onClick={() => apply(batch)}>
+            <button type="button" className="btn btn-primary" onClick={() => apply(batch)}>
               Apply approved values
             </button>
-            <button className="btn" onClick={() => review(false)}>
+            <button type="button" className="btn" onClick={() => setConfirming(false)}>
               Back to suggestions
             </button>
           </div>
@@ -320,24 +342,25 @@ export function Enrich({
             <label>
               Attribute
               <select
-                value={filter}
+                value={fieldFilter}
                 onChange={(e) => {
-                  pick(e.target.value);
-                  more(30);
+                  setFieldFilter(e.target.value);
+                  setVisibleLimit(30);
                 }}
               >
                 <option value="">All attributes</option>
-                {targets.map((f) => (
-                  <option key={f} value={f}>
-                    {FIELD_LABELS[f]}
+                {targets.map((field) => (
+                  <option key={field} value={field}>
+                    {FIELD_LABELS[field]}
                   </option>
                 ))}
               </select>
             </label>
             <button
+              type="button"
               className="btn btn-primary"
-              disabled={!batch.length || batch.some((e) => !e.after)}
-              onClick={() => review(true)}
+              disabled={!batch.length || batch.some((edit) => !edit.after)}
+              onClick={() => setConfirming(true)}
             >
               Review {batch.length} selected values
             </button>
@@ -347,33 +370,33 @@ export function Enrich({
               No supported predictions here. The model skips conflicting examples and needs two matching SKUs.
             </p>
           )}
-          {visible.slice(0, limit).map(({ i, edit: e, feature, support }) => (
-            <div key={i} className="changeLine">
+          {visible.slice(0, visibleLimit).map(({ index, edit, feature, support }) => (
+            <div key={index} className="changeLine">
               <div>
-                <strong>{e.sku}</strong>
-                <p>{products.get(e.row)?.item_name}</p>
+                <strong>{edit.sku}</strong>
+                <p>{products.get(edit.row)?.item_name}</p>
                 <small>
-                  Row {e.row} · {FIELD_LABELS[e.field]}
+                  Row {edit.row} · {FIELD_LABELS[edit.field]}
                 </small>
               </div>
               <div>
                 <label>
                   <input
                     type="checkbox"
-                    checked={selected.has(i)}
-                    onChange={(ev) => update(i, ev.target.checked ? e.after : undefined)}
+                    checked={selected.has(index)}
+                    onChange={(e) => updateSelection(index, e.target.checked ? edit.after : undefined)}
                   />{" "}
-                  Suggest <ins>{e.after}</ins>
+                  Suggest <ins>{edit.after}</ins>
                 </label>
                 <small>
                   {feature} · {support.length} supporting SKUs
                 </small>
                 <details className="evidence">
                   <summary>See examples</summary>
-                  {support.slice(0, 6).map((n) => (
-                    <p key={n}>
-                      Row {n} · {products.get(n)?.item_sku} · {products.get(n)?.item_name} ·{" "}
-                      {products.get(n)?.[e.field]}
+                  {support.slice(0, 6).map((rowNumber) => (
+                    <p key={rowNumber}>
+                      Row {rowNumber} · {products.get(rowNumber)?.item_sku} ·{" "}
+                      {products.get(rowNumber)?.item_name} · {products.get(rowNumber)?.[edit.field]}
                     </p>
                   ))}
                 </details>
@@ -381,18 +404,18 @@ export function Enrich({
                   Source rows {support.slice(0, 6).join(", ")}
                   {support.length > 6 ? " …" : ""}
                 </small>
-                {selected.has(i) && (
+                {selected.has(index) && (
                   <input
-                    aria-label={"Approved " + FIELD_LABELS[e.field] + " row " + e.row}
-                    value={selected.get(i)}
-                    onChange={(ev) => update(i, ev.target.value)}
+                    aria-label={`Approved ${FIELD_LABELS[edit.field]} row ${edit.row}`}
+                    value={selected.get(index)}
+                    onChange={(e) => updateSelection(index, e.target.value)}
                   />
                 )}
               </div>
             </div>
           ))}
-          {limit < visible.length && (
-            <button className="btn" onClick={() => more(limit + 30)}>
+          {visibleLimit < visible.length && (
+            <button type="button" className="btn" onClick={() => setVisibleLimit(visibleLimit + 30)}>
               Show more suggestions
             </button>
           )}

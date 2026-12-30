@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 test("public replay follows the selected SKU across both feed cycles", async ({ page }) => {
   await page.goto("/?replay");
@@ -27,8 +28,14 @@ test("public replay follows the selected SKU across both feed cycles", async ({ 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 390 || width === 1440) {
+      expect((await new AxeBuilder({ page }).analyze()).violations.map((x) => x.id)).toEqual([]);
+    }
   }
-  await expect(page.getByText(/Ask Sam/)).toHaveAttribute("href", /^mailto:hello@samalbanese.com/);
+  await expect(page.getByRole("link", { name: /Email Sam/ })).toHaveAttribute(
+    "href",
+    /^mailto:hello@samalbanese.com/,
+  );
   await page.getByText(/Explore the sample audit/).click();
   await expect(page.getByText("Review this jacket")).toBeVisible();
 });

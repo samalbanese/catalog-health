@@ -1,72 +1,86 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Row } from "@samalbanese/catalog-rules";
-import { channels, grade, propose, sellable, type Channel, bullets } from "../quality";
-import { rewrite, installed } from "../rewrite";
-import { change, catalogCsv, type Change } from "../repairs";
 import type { Mapping } from "../parse/headers";
+import { bullets, channels, grade, propose, sellable, type Channel } from "../quality";
+import { catalogCsv, change, type Change } from "../repairs";
+import { installed, rewrite } from "../rewrite";
 import { downloadText } from "../sample";
 
 type Props = {
   initialSearch: string;
   rows: Row[];
   mapping: Mapping;
-  dirty: (b: boolean) => void;
+  dirty: (dirty: boolean) => void;
   apply: (changes: Change[]) => void;
 };
+
 type Entry = { row: Row; score: number };
+
 export function Quality(props: Props) {
-  const [channel, setChannel] = useState<Channel>("Amazon");
-  const [q, search] = useState(props.initialSearch);
-  const [choice, pick] = useState(0);
-  const [offset, page] = useState(0);
-  const [locked, lock] = useState(false);
   const { rows, mapping } = props;
-  const [results, set] = useState<{ rows: Row[]; channel: Channel; list: Entry[] }>();
-  const [done, progress] = useState(0);
+  const [channel, setChannel] = useState<Channel>("Amazon");
+  const [searchQuery, setSearchQuery] = useState(props.initialSearch);
+  const [selectedRow, setSelectedRow] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [results, setResults] = useState<{ rows: Row[]; channel: Channel; list: Entry[] }>();
+  const [progress, setProgress] = useState(0);
+
   useEffect(() => {
-    let i = 0,
-      task: number;
+    let index = 0;
+    let task: number;
     const list: Entry[] = [];
+
     function chunk() {
       const start = performance.now();
-      while (i < rows.length) {
-        const row = rows[i++];
+      while (index < rows.length) {
+        const row = rows[index++];
         if (sellable(row)) list.push({ row, score: grade(row, mapping, channel).score });
-        if (i % 25 === 0 && performance.now() - start > 12) break;
+        if (index % 25 === 0 && performance.now() - start > 12) break;
       }
-      progress(i);
-      if (i < rows.length) task = window.setTimeout(chunk, 0);
-      else
-        set({
+      setProgress(index);
+      if (index < rows.length) {
+        task = window.setTimeout(chunk, 0);
+      } else {
+        setResults({
           rows,
           channel,
           list: list.sort((a, b) => a.score - b.score || a.row.rowNumber - b.row.rowNumber),
         });
+      }
     }
+
     task = window.setTimeout(chunk, 0);
     return () => clearTimeout(task);
   }, [rows, mapping, channel]);
+
   const list = results?.rows === rows && results.channel === channel ? results.list : undefined;
   const filtered = useMemo(
     () =>
       list?.filter(({ row }) =>
-        (row.fields.item_sku + " " + row.fields.item_name).toLowerCase().includes(q.trim().toLowerCase()),
+        `${row.fields.item_sku} ${row.fields.item_name}`
+          .toLowerCase()
+          .includes(searchQuery.trim().toLowerCase()),
       ) ?? [],
-    [q, list],
+    [searchQuery, list],
   );
   const start = offset >= filtered.length ? 0 : offset;
-  const current = filtered.find((x) => x.row.rowNumber === choice) ?? filtered[start];
-  const panel = useRef<HTMLDivElement>(null);
-  const approved = useRef(0);
-  const shown = current?.row.rowNumber;
-  // Rescoring after an approval empties the panel. Its height is held so the page stays put, then the new score is brought into view.
+  const current = filtered.find((entry) => entry.row.rowNumber === selectedRow) ?? filtered[start];
+  const panelRef = useRef<HTMLDivElement>(null);
+  const approvedRowRef = useRef(0);
+  const shownRowNumber = current?.row.rowNumber;
+
+  // Rescoring after an approval empties the panel. Hold height so scroll stays put,
+  // then focus the updated score heading.
   useEffect(() => {
-    if (!list || !approved.current || !panel.current) return;
-    panel.current.style.minHeight = "";
-    if (shown === approved.current && document.activeElement === document.body)
-      panel.current.querySelector<HTMLElement>(".qCard .qHead")?.focus();
-    approved.current = 0;
-  }, [list, shown]);
+    if (!list || !approvedRowRef.current || !panelRef.current) return;
+    panelRef.current.style.minHeight = "";
+    if (shownRowNumber === approvedRowRef.current && document.activeElement === document.body) {
+      panelRef.current.querySelector<HTMLElement>(".qCard .qHead")?.focus();
+    }
+    approvedRowRef.current = 0;
+  }, [list, shownRowNumber]);
+
   function exportScores() {
     const table = filtered.map(({ row, score }) => [
       String(row.rowNumber),
@@ -75,17 +89,18 @@ export function Quality(props: Props) {
       String(score),
       row.fields.item_name,
       grade(row, mapping, channel)
-        .findings.map((f) => f.label)
+        .findings.map((finding) => finding.label)
         .join(" | "),
     ]);
     downloadText(
-      channel + "-listing-scores.csv",
+      `${channel}-listing-scores.csv`,
       catalogCsv([["Row", "SKU", "Profile", "Score", "Title", "Review"], ...table]),
       "text/csv",
     );
   }
+
   return (
-    <div className="quality" ref={panel}>
+    <div className="quality" ref={panelRef}>
       <div className="qHead">
         <h3 tabIndex={-1}>Listing quality</h3>
         <select
@@ -94,16 +109,16 @@ export function Quality(props: Props) {
           value={channel}
           onChange={(e) => {
             setChannel(e.target.value as Channel);
-            pick(0);
-            page(0);
-            progress(0);
+            setSelectedRow(0);
+            setOffset(0);
+            setProgress(0);
           }}
         >
-          {channels.map((c) => (
-            <option key={c}>{c}</option>
+          {channels.map((item) => (
+            <option key={item}>{item}</option>
           ))}
         </select>
-        <button className="btn" disabled={!filtered.length} onClick={exportScores}>
+        <button type="button" className="btn" disabled={!filtered.length} onClick={exportScores}>
           Export scores ({filtered.length})
         </button>
       </div>
@@ -125,9 +140,10 @@ export function Quality(props: Props) {
               : "Studio looks for identifiers, brand and visible color and size in the title."}
         </p>
       </details>
+
       {!list ? (
         <p role="status" className="qScoring">
-          Scoring {done} of {rows.length} rows…
+          Scoring {progress} of {rows.length} rows…
         </p>
       ) : (
         <>
@@ -137,7 +153,9 @@ export function Quality(props: Props) {
               [70, 89, "Review"],
               [90, 100, "Strong"],
             ].map(([lo, hi, label]) => {
-              const count = list.filter((x) => x.score >= Number(lo) && x.score <= Number(hi)).length;
+              const count = list.filter(
+                (entry) => entry.score >= Number(lo) && entry.score <= Number(hi),
+              ).length;
               return (
                 <div key={label}>
                   <small>
@@ -145,7 +163,7 @@ export function Quality(props: Props) {
                   </small>
                   <strong>{count}</strong>
                   <span>
-                    <i style={{ width: (100 * count) / (list.length || 1) + "%" }} />
+                    <i style={{ width: `${(100 * count) / (list.length || 1)}%` }} />
                   </span>
                 </div>
               );
@@ -157,33 +175,35 @@ export function Quality(props: Props) {
                 type="search"
                 aria-label="Find listing"
                 placeholder="Find SKU or title"
-                value={q}
+                value={searchQuery}
                 disabled={locked}
                 onChange={(e) => {
-                  search(e.target.value);
-                  pick(0);
-                  page(0);
+                  setSearchQuery(e.target.value);
+                  setSelectedRow(0);
+                  setOffset(0);
                 }}
               />
-              {filtered.slice(start, start + 7).map((x) => (
+              {filtered.slice(start, start + 7).map((entry) => (
                 <button
+                  type="button"
                   className="qRow"
-                  key={x.row.rowNumber}
+                  key={entry.row.rowNumber}
                   disabled={locked}
-                  aria-pressed={x === current}
-                  onClick={() => pick(x.row.rowNumber)}
+                  aria-pressed={entry === current}
+                  onClick={() => setSelectedRow(entry.row.rowNumber)}
                 >
-                  <b>{x.score}</b>
-                  <span>{x.row.fields.item_sku || "Row " + x.row.rowNumber}</span>
+                  <b>{entry.score}</b>
+                  <span>{entry.row.fields.item_sku || `Row ${entry.row.rowNumber}`}</span>
                 </button>
               ))}
               <div className="qHead">
                 <button
+                  type="button"
                   className="link"
                   disabled={locked || !start}
                   onClick={() => {
-                    page(start - 7);
-                    pick(0);
+                    setOffset(start - 7);
+                    setSelectedRow(0);
                   }}
                 >
                   Previous
@@ -192,11 +212,12 @@ export function Quality(props: Props) {
                   {filtered.length ? start + 1 : 0}–{Math.min(start + 7, filtered.length)} / {filtered.length}
                 </small>
                 <button
+                  type="button"
                   className="link"
                   disabled={locked || start + 7 >= filtered.length}
                   onClick={() => {
-                    page(start + 7);
-                    pick(0);
+                    setOffset(start + 7);
+                    setSelectedRow(0);
                   }}
                 >
                   Next
@@ -207,15 +228,17 @@ export function Quality(props: Props) {
               <Editor
                 {...props}
                 apply={(changes) => {
-                  pick(current.row.rowNumber);
-                  approved.current = current.row.rowNumber;
-                  if (panel.current) panel.current.style.minHeight = panel.current.offsetHeight + "px";
+                  setSelectedRow(current.row.rowNumber);
+                  approvedRowRef.current = current.row.rowNumber;
+                  if (panelRef.current) {
+                    panelRef.current.style.minHeight = `${panelRef.current.offsetHeight}px`;
+                  }
                   props.apply(changes);
                 }}
                 key={channel + current.row.rowNumber}
                 row={current.row}
                 channel={channel}
-                lock={lock}
+                lock={setLocked}
               />
             ) : (
               <p>No matching listings. Parent rows are excluded.</p>
@@ -235,12 +258,13 @@ function Editor({
   dirty,
   lock,
   apply,
-}: Props & { row: Row; channel: Channel; lock: (b: boolean) => void }) {
-  const title = row.fields.item_name;
-  const [draft, set] = useState(title);
-  const [busy, wait] = useState(false);
-  const [note, say] = useState("");
-  const edited = draft !== title;
+}: Props & { row: Row; channel: Channel; lock: (locked: boolean) => void }) {
+  const originalTitle = row.fields.item_name;
+  const [draft, setDraft] = useState(originalTitle);
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const edited = draft !== originalTitle;
+
   useEffect(() => {
     dirty(edited);
     lock(edited || busy);
@@ -249,22 +273,25 @@ function Editor({
       lock(false);
     };
   }, [dirty, edited, busy, lock]);
+
   const before = grade(row, mapping, channel);
   const after = grade(row, mapping, channel, draft.trim());
   const suggestion = useMemo(() => propose(row, rows, channel), [row, rows, channel]);
-  const column = mapping.item_name;
-  async function generate() {
-    wait(true);
-    say("Writing locally…");
+  const titleColumn = mapping.item_name;
+
+  async function generateDraft() {
+    setBusy(true);
+    setStatusMessage("Writing locally…");
     try {
-      set(await rewrite(row, channel));
-      say("On-device draft. Check product identity, numbers and claims before approving.");
+      setDraft(await rewrite(row, channel));
+      setStatusMessage("On-device draft. Check product identity, numbers and claims before approving.");
     } catch (e) {
-      say(e instanceof Error ? e.message : "No draft available.");
+      setStatusMessage(e instanceof Error ? e.message : "No draft available.");
     } finally {
-      wait(false);
+      setBusy(false);
     }
   }
+
   return (
     <div className="qCard">
       <div className="qHead" tabIndex={-1}>
@@ -273,38 +300,39 @@ function Editor({
         </small>
         <strong aria-live="polite">
           {before.score}
-          {edited ? " → " + after.score : ""} / 100
+          {edited ? ` → ${after.score}` : ""} / 100
         </strong>
       </div>
-      <h4>{title || "Missing title"}</h4>
+      <h4>{originalTitle || "Missing title"}</h4>
       {before.findings.length ? (
-        before.findings.map((x, i) => (
-          <p key={i}>
-            <b>−{x.cost}</b> {x.label}
+        before.findings.map((finding, index) => (
+          <p key={index}>
+            <b>−{finding.cost}</b> {finding.label}
           </p>
         ))
       ) : (
         <p>No deductions in this profile.</p>
       )}
-      {column == null ? (
+      {titleColumn == null ? (
         <p>Map a title column to edit this listing.</p>
       ) : (
         <>
-          {suggestion.next !== title && (
+          {suggestion.next !== originalTitle && (
             <div className="qIdea">
               <strong>{suggestion.support.length ? "Family suggestion" : "Suggested cleanup"}</strong>
               <p>{suggestion.next}</p>
               <small>
                 {suggestion.why}{" "}
                 {suggestion.support.length > 0 &&
-                  "Supporting rows · " + suggestion.support.slice(0, 8).join(", ")}
+                  `Supporting rows · ${suggestion.support.slice(0, 8).join(", ")}`}
               </small>
               <button
+                type="button"
                 className="link"
                 disabled={busy || edited}
                 onClick={() => {
-                  set(suggestion.next);
-                  say("");
+                  setDraft(suggestion.next);
+                  setStatusMessage("");
                 }}
               >
                 Preview suggestion
@@ -318,8 +346,8 @@ function Editor({
               value={draft}
               rows={3}
               onChange={(e) => {
-                set(e.target.value);
-                say("");
+                setDraft(e.target.value);
+                setStatusMessage("");
               }}
             />
           </label>
@@ -327,9 +355,9 @@ function Editor({
             <div className="qPreview">
               <strong>After review</strong>
               {after.findings.length ? (
-                after.findings.map((x, i) => (
-                  <p key={i}>
-                    −{x.cost} {x.label}
+                after.findings.map((finding, index) => (
+                  <p key={index}>
+                    −{finding.cost} {finding.label}
                   </p>
                 ))
               ) : (
@@ -339,31 +367,33 @@ function Editor({
           )}
           <div className="qHead">
             <button
+              type="button"
               className="btn btn-primary"
-              disabled={busy || !draft.trim() || draft.trim() === title}
-              onClick={() => apply([change(row, "item_name", column, draft)])}
+              disabled={busy || !draft.trim() || draft.trim() === originalTitle}
+              onClick={() => apply([change(row, "item_name", titleColumn, draft)])}
             >
               Approve title
             </button>
             {edited && (
               <button
+                type="button"
                 className="link"
                 onClick={() => {
-                  set(title);
-                  say("");
+                  setDraft(originalTitle);
+                  setStatusMessage("");
                 }}
               >
                 Discard draft
               </button>
             )}
             {installed() && (
-              <button className="btn" disabled={busy || edited} onClick={generate}>
+              <button type="button" className="btn" disabled={busy || edited} onClick={generateDraft}>
                 Draft with on-device AI
               </button>
             )}
           </div>
           <small role="status">
-            {note ||
+            {statusMessage ||
               (!installed()
                 ? "On-device AI unavailable here. Local rules and family matching work offline."
                 : "AI drafting requires a model already installed in this browser.")}

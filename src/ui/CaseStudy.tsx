@@ -1,13 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Papa from "papaparse";
 import { exampleRules, runChecks } from "@samalbanese/catalog-rules";
 import csv from "../../samples/westbrook-catalog.csv?raw";
-import { baseline, auditHtml } from "../audit";
-import { downloadText } from "../sample";
+import { auditHtml, baseline } from "../audit";
 import { detectMapping } from "../parse/headers";
 import { toRows } from "../parse/rows";
-import { change, patched } from "../repairs";
 import { grade, propose } from "../quality";
+import { change, patched } from "../repairs";
+import { downloadText } from "../sample";
 
 export function exampleAudit() {
   const table = Papa.parse<string[]>(csv, { skipEmptyLines: true }).data;
@@ -19,7 +19,7 @@ export function exampleAudit() {
       const row = rows.find((r) => r.fields.item_sku === sku)!;
       return change(row, "item_name", mapping.item_name!, propose(row, rows, "Amazon").next);
     })
-    .filter((e) => e.before !== e.after);
+    .filter((edit) => edit.before !== edit.after);
   const feature = rows.find((r) => r.fields.item_sku === "WB-1009-CBL-S")!;
   const report = runChecks(toRows(patched(table, edits), 0, mapping), exampleRules);
   return {
@@ -32,36 +32,28 @@ export function exampleAudit() {
     edits,
   };
 }
-export function Consulting({ sample, busy }: { sample: () => void; busy: boolean }) {
-  const [channel, choose] = useState("Amazon");
-  const [size, estimate] = useState("Under 1,000 rows");
-  const [need, focus] = useState("Variation families");
+
+export function CaseStudy({ sample, busy }: { sample: () => void; busy: boolean }) {
   const audit = useMemo(exampleAudit, []);
   const example = audit.edits[0];
   const film = document.querySelector<HTMLMetaElement>('meta[name="studio-film"]')?.content;
-  const brief =
-    "Hi Sam,\n\nI’d like to discuss a catalog audit.\n\nChannel: " +
-    channel +
-    "\nCatalog size: " +
-    size +
-    "\nFirst priority: " +
-    need +
-    "\n\nWhat would you need to scope a first pass?\n";
+
   return (
     <section id="consulting" className="consulting" aria-labelledby="audit-offer">
       <div className="caseStudy">
         <div>
-          <p className="mono">SAM ALBANESE / CATALOG OPERATIONS</p>
+          <p className="mono">EXAMPLE AUDIT / WALKTHROUGH</p>
           <h2 id="audit-offer">What would you fix first?</h2>
           <p>
-            Start with one export. I’ll trace recurring errors to their source, rank the repairs and give your
-            team a change log to review before anything goes live.
+            Start with one export. Trace recurring catalog errors to their source, rank repairs by impact, and
+            inspect the exact before-and-after change log before anything goes live.
           </p>
           <div className="qHead">
-            <button className="btn btn-primary" disabled={busy} onClick={sample}>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={sample}>
               Review this jacket
             </button>
             <button
+              type="button"
               className="link"
               onClick={() => downloadText("Westbrook-example-audit.html", auditHtml(audit), "text/html")}
             >
@@ -90,6 +82,7 @@ export function Consulting({ sample, busy }: { sample: () => void; busy: boolean
           )}
         </article>
       </div>
+
       {film && (
         <video
           controls
@@ -100,62 +93,42 @@ export function Consulting({ sample, busy }: { sample: () => void; busy: boolean
           src={film}
         />
       )}
-      <div className="brief">
+
+      <div className="aboutCard">
         <div>
-          <h3>Scope a catalog audit</h3>
+          <p className="mono">BUILT BY SAM ALBANESE</p>
+          <h3>Eleven years in marketplace operations, built into one browser tool.</h3>
           <p>
-            I spent 11 years in e-commerce operations and managed a $7M+ Amazon catalog. I built Studio for
-            the decisions I used to make one spreadsheet at a time.
+            I managed a $7M+ Amazon catalog and built Studio to handle the decisions I used to make one
+            spreadsheet at a time: debugging variation trees, staging batch fixes, scoring titles, and
+            verifying whether repairs survive the next feed export.
           </p>
-          <a href="https://samalbanese.com/">More work by Sam Albanese ↗</a>
+          <div className="aboutActions">
+            <a className="btn btn-primary" href="https://samalbanese.com/">
+              About Sam ↗
+            </a>
+            <a className="btn" href="mailto:hello@samalbanese.com?subject=Marketplace%20Operations%20Studio">
+              Email Sam ↗
+            </a>
+            <a className="btn" href="https://github.com/samalbanese/catalog-health">
+              View source ↗
+            </a>
+          </div>
         </div>
-        <div className="briefFields">
-          {[
-            {
-              label: "Marketplace",
-              value: channel,
-              set: choose,
-              options: ["Amazon", "Google Shopping", "Shopify", "Multiple channels"],
-            },
-            {
-              label: "Catalog size",
-              value: size,
-              set: estimate,
-              options: ["Under 1,000 rows", "1,000–10,000 rows", "Over 10,000 rows", "Unsure"],
-            },
-            {
-              label: "First priority",
-              value: need,
-              set: focus,
-              options: [
-                "Variation families",
-                "Listing copy",
-                "Product images",
-                "Feed errors",
-                "Workflow automation",
-              ],
-            },
-          ].map(({ label, value, set, options }) => (
-            <label key={label}>
-              {label}
-              <select value={value} onChange={(e) => set(e.target.value)}>
-                {options.map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <a
-            className="btn btn-primary"
-            href={
-              "mailto:hello@samalbanese.com?subject=Catalog%20audit%20request&body=" +
-              encodeURIComponent(brief)
-            }
-          >
-            Draft an email to Sam ↗
-          </a>
-          <small>Opens your email app with these three answers. No catalog data is attached.</small>
-        </div>
+        <ul className="aboutProof" aria-label="Engineering highlights">
+          <li>
+            <strong>70,000 rows in about 1s</strong>
+            <span>Web Worker parsing and a framework-free rules package keep the UI responsive.</span>
+          </li>
+          <li>
+            <strong>66 / 66 planted defects</strong>
+            <span>Verified against a synthetic answer key plus Playwright accessibility checks in CI.</span>
+          </li>
+          <li>
+            <strong>100% client-side</strong>
+            <span>Reads CSV, TSV, and XLSX locally with formula-injection escaping on every export.</span>
+          </li>
+        </ul>
       </div>
     </section>
   );

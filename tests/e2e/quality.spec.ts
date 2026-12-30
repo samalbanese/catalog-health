@@ -1,13 +1,18 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
-test("client example audit and opt-in inquiry work on mobile", async ({ page }) => {
+test("client example audit and author section work on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?workspace");
   await page.locator(".serviceLink").click();
-  await page.getByLabel("First priority").selectOption("Feed errors");
-  expect(decodeURIComponent((await page.locator(".briefFields a").getAttribute("href")) ?? "")).toContain(
-    "First priority: Feed errors",
+  const section = page.locator(".consulting");
+  await expect(section.getByRole("link", { name: /About Sam/ })).toHaveAttribute(
+    "href",
+    "https://samalbanese.com/",
+  );
+  await expect(section.getByRole("link", { name: /Email Sam/ })).toHaveAttribute(
+    "href",
+    /^mailto:hello@samalbanese.com/,
   );
   const event = page.waitForEvent("download");
   await page.getByText("Download example audit").click();

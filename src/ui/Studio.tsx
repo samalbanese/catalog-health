@@ -1,18 +1,18 @@
-import { Quality } from "./Quality";
-import { Verification } from "./Verification";
-import { Icon } from "./Identity";
-import { Versions, Enrich } from "./Versions";
-import { Channels } from "./Channels";
-import { SAMPLE_NAME } from "../sample";
-import { Photos } from "./Photos";
-import { Explorer, Sheet, Audit, type Scope } from "./Explorer";
-import { netChanges, type Baseline } from "../audit";
 import { useMemo, useState } from "react";
 import { FIELDS, type FieldKey, type Issue, type Row } from "@samalbanese/catalog-rules";
-import type { Checked } from "./types";
+import { netChanges, type Baseline } from "../audit";
 import type { Mapping } from "../parse/headers";
 import { change, proposals, type Change } from "../repairs";
+import { SAMPLE_NAME } from "../sample";
+import { Channels } from "./Channels";
+import { Audit, Explorer, Sheet, type Scope } from "./Explorer";
+import { Icon } from "./Identity";
 import { FIELD_LABELS } from "./labels";
+import { Photos } from "./Photos";
+import { Quality } from "./Quality";
+import type { Checked } from "./types";
+import { Verification } from "./Verification";
+import { Enrich, Versions } from "./Versions";
 
 interface Props {
   onChecksChanged: (value: boolean) => void;
@@ -33,51 +33,61 @@ interface Props {
   canRedo: boolean;
   download: () => void;
 }
-function Difference({ edit: e }: { edit: Change }) {
+
+const PAGE_SIZE = 40;
+
+function Difference({ edit }: { edit: Change }) {
   return (
     <span className="difference">
       <small className="mono">
-        {e.sku || "No SKU"} · Row {e.row} · {FIELD_LABELS[e.field]}
+        {edit.sku || "No SKU"} · Row {edit.row} · {FIELD_LABELS[edit.field]}
       </small>
-      <del>{e.before || "Blank"}</del> → <ins>{e.after || "Blank"}</ins>
+      <del>{edit.before || "Blank"}</del> → <ins>{edit.after || "Blank"}</ins>
     </span>
   );
 }
-const limit = 40;
+
 function Batch({ suggestions, apply }: { suggestions: Change[]; apply: Props["apply"] }) {
   const [excluded, setExcluded] = useState(new Set<number>());
-  const [shown, setShown] = useState(limit);
-  const chosen = suggestions.slice(0, shown).filter((_, i) => !excluded.has(i));
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const chosen = suggestions.slice(0, shown).filter((_, index) => !excluded.has(index));
+
   return (
     <div className="batch">
       <p>
         Match a child’s variation theme to its parent or add the row’s brand to its title. Verify each
         proposed value before applying.
       </p>
-      {suggestions.slice(0, shown).map((e, i) => (
-        <label key={i}>
+      {suggestions.slice(0, shown).map((edit, index) => (
+        <label key={index}>
           <input
             type="checkbox"
-            checked={!excluded.has(i)}
+            checked={!excluded.has(index)}
             onChange={() => {
               const next = new Set(excluded);
-              if (!next.delete(i)) next.add(i);
+              if (!next.delete(index)) next.add(index);
               setExcluded(next);
             }}
           />
-          <Difference edit={e} />
+          <Difference edit={edit} />
         </label>
       ))}
       {shown < suggestions.length && (
-        <button className="link" onClick={() => setShown(shown + limit)}>
+        <button type="button" className="link" onClick={() => setShown(shown + PAGE_SIZE)}>
           Show more proposals
         </button>
       )}
       <div className="row-actions">
-        <button className="btn btn-primary" disabled={!chosen.length} onClick={() => apply(chosen)}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!chosen.length}
+          onClick={() => apply(chosen)}
+        >
           Apply {chosen.length} selected
         </button>
         <button
+          type="button"
           className="link"
           onClick={() =>
             setExcluded(chosen.length ? new Set(suggestions.slice(0, shown).map((_, i) => i)) : new Set())
@@ -89,6 +99,7 @@ function Batch({ suggestions, apply }: { suggestions: Change[]; apply: Props["ap
     </div>
   );
 }
+
 function Inspector({
   row,
   issue,
@@ -100,13 +111,16 @@ function Inspector({
   mapping: Mapping;
   apply: Props["apply"];
 }) {
-  const fields = FIELDS.filter((f) => mapping[f] != null);
-  const [field, pick] = useState<FieldKey>(fields.find((f) => f === issue.field) ?? fields[0]);
+  const editableFields = FIELDS.filter((f) => mapping[f] != null);
+  const [field, setField] = useState<FieldKey>(
+    editableFields.find((f) => f === issue.field) ?? editableFields[0],
+  );
   const [value, setValue] = useState(row.fields[field] ?? "");
   const original = row.fields[field];
   const valid =
     value.trim() !== original &&
     (!!value.trim() || Object.entries(row.fields).some(([key, v]) => key !== field && v.trim()));
+
   return (
     <div className="inspect">
       <small className="mono">
@@ -115,10 +129,10 @@ function Inspector({
       <h3>{row.fields.item_name || "Untitled product"}</h3>
       <p>{issue.problem}</p>
       <p className="hint">{issue.suggestedFix}</p>
-      {!fields.some((f) => f === issue.field) && (
+      {!editableFields.some((f) => f === issue.field) && (
         <p className="hint">Check the field selection. Only mapped columns are editable.</p>
       )}
-      {fields.length > 0 && (
+      {editableFields.length > 0 && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -130,11 +144,12 @@ function Inspector({
             <select
               value={field}
               onChange={(e) => {
-                pick(e.target.value as FieldKey);
-                setValue(row.fields[e.target.value]);
+                const nextField = e.target.value as FieldKey;
+                setField(nextField);
+                setValue(row.fields[nextField]);
               }}
             >
-              {fields.map((f) => (
+              {editableFields.map((f) => (
                 <option key={f} value={f}>
                   {FIELD_LABELS[f]}
                 </option>
@@ -146,7 +161,7 @@ function Inspector({
             <textarea rows={2} value={value} onChange={(e) => setValue(e.target.value)} />
           </label>
           {value.trim() !== original && <p>Current value: {original || "Blank"}</p>}
-          <button className="btn btn-primary" disabled={!valid}>
+          <button type="submit" className="btn btn-primary" disabled={!valid}>
             Apply and recheck
           </button>
         </form>
@@ -154,6 +169,7 @@ function Inspector({
     </div>
   );
 }
+
 export function Studio({
   onChecksChanged,
   jacket,
@@ -175,14 +191,15 @@ export function Studio({
 }: Props) {
   const { report } = checked;
   const [scope, setScope] = useState<Scope>({});
-  const [view, setView] = useState(jacket ? "quality" : "review");
-  const [query, search] = useState("");
-  const [focus, select] = useState("");
-  const [page, setPage] = useState(0);
-  const rows = useMemo(() => new Map(checked.rows.map((r) => [r.rowNumber, r])), [checked]);
-  const suggestions = useMemo(() => proposals(report, rows, mapping), [report, rows, mapping]);
+  const [selectedView, setSelectedView] = useState(jacket ? "quality" : "review");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedIssueId, setSelectedIssueId] = useState("");
+  const [pageIndex, setPageIndex] = useState(0);
+
+  const rowMap = useMemo(() => new Map(checked.rows.map((r) => [r.rowNumber, r])), [checked]);
+  const suggestions = useMemo(() => proposals(report, rowMap, mapping), [report, rowMap, mapping]);
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     return q
       ? report.issues.filter((i) =>
           [i.sku, i.code.replaceAll("-", " "), i.field, i.problem, String(i.rowNumber)].some((s) =>
@@ -190,83 +207,119 @@ export function Studio({
           ),
         )
       : report.issues;
-  }, [report, query]);
-  const start = Math.min(page, Math.max(0, Math.ceil(results.length / limit) - 1)) * limit;
-  const slice = results.slice(start, start + limit);
-  const current = slice.find((i) => i.id === focus) ?? slice[0];
-  const edits = history.reduce((s, b) => s + b.length, 0);
+  }, [report, searchQuery]);
+
+  const start = Math.min(pageIndex, Math.max(0, Math.ceil(results.length / PAGE_SIZE) - 1)) * PAGE_SIZE;
+  const slice = results.slice(start, start + PAGE_SIZE);
+  const currentIssue = slice.find((i) => i.id === selectedIssueId) ?? slice[0];
+  const editCount = history.reduce((sum, batch) => sum + batch.length, 0);
+
+  const navGroups: Array<{ label: string; items: Array<[string, string, number | string]> }> = [
+    {
+      label: "Inspect",
+      items: [
+        ["review", "Issues", report.issues.length],
+        ["map", "Family map", report.families.length],
+        ["quality", "Listing scores", ""],
+        ["photos", "Images", ""],
+      ],
+    },
+    {
+      label: "Repair",
+      items: [
+        ["batch", "Suggested fixes", suggestions.length],
+        ["sheet", "Sheet", report.rowCount],
+        ["enrich", "Enrich", ""],
+        ["timeline", "History", editCount],
+      ],
+    },
+    {
+      label: "Verify & export",
+      items: [
+        ["versions", "Compare", ""],
+        ["verify", "Verify repairs", ""],
+        ["channels", "Channels", ""],
+        ["audit", "Audit", ""],
+      ],
+    },
+  ];
+
   return (
     <section className="studio" aria-labelledby="repairs">
       <div className="toolhead">
         <h2 id="repairs">Repair desk</h2>
         <div>
-          <button className="btn" disabled={!history.length || pending || dirty} onClick={undo}>
+          <button type="button" className="btn" disabled={!history.length || pending || dirty} onClick={undo}>
             Undo
           </button>
-          <button className="btn" disabled={!canRedo || pending || dirty} onClick={redo}>
+          <button type="button" className="btn" disabled={!canRedo || pending || dirty} onClick={redo}>
             Redo
           </button>
-          <button className="btn btn-primary" disabled={!edits || pending || dirty} onClick={download}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!editCount || pending || dirty}
+            onClick={download}
+          >
             Export reviewed CSV
           </button>
         </div>
       </div>
+
       <div className="notice" role="status">
         {pending
           ? "Working…"
           : failure ||
-            `${edits} ${edits === 1 ? "edit" : "edits"} applied · ${report.issues.length} open issues`}{" "}
+            `${editCount} ${editCount === 1 ? "edit" : "edits"} applied · ${report.issues.length} open issues`}{" "}
         · Session only. CSV includes the selected sheet’s values. Formula-like cells are escaped.
       </div>
+
       <fieldset disabled={pending}>
         <legend className="visually-hidden">Catalog repairs</legend>
         <div className="modes">
-          {[
-            ["review", "Issues", report.issues.length],
-            ["map", "Family map", report.families.length],
-            ["sheet", "Sheet", report.rowCount],
-            ["batch", "Suggested fixes", suggestions.length],
-            ["quality", "Listing scores", ""],
-            ["photos", "Images", ""],
-            ["versions", "Compare", ""],
-            ["verify", "Verify repairs", ""],
-            ["enrich", "Enrich", ""],
-            ["channels", "Channels", ""],
-            ["timeline", "History", edits],
-            ["audit", "Audit", ""],
-          ].map(([id, label, count]) => (
-            <button
-              key={id}
-              aria-pressed={view === id}
-              onClick={() => {
-                if (id !== view && (!dirty || window.confirm("Discard the unapplied changes?"))) {
-                  setScope({});
-                  setView(String(id));
-                }
-              }}
-            >
-              <Icon id={String(id)} />
-              <span>{label}</span> <span className="mono">{count}</span>
-            </button>
+          {navGroups.map((group) => (
+            <div key={group.label} style={{ display: "contents" }}>
+              <div className="mode-group" aria-hidden="true">
+                {group.label}
+              </div>
+              {group.items.map(([id, label, count]) => (
+                <button
+                  type="button"
+                  key={id}
+                  aria-pressed={selectedView === id}
+                  onClick={() => {
+                    if (id !== selectedView && (!dirty || window.confirm("Discard the unapplied changes?"))) {
+                      setScope({});
+                      setSelectedView(id);
+                    }
+                  }}
+                >
+                  <Icon id={id} />
+                  <span>{label}</span>
+                  {count !== "" && <span className="mono">{count}</span>}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
+
         <div className="workspacePanel">
-          <div hidden={view !== "verify"}>
+          <div hidden={selectedView !== "verify"}>
             <Verification rows={checked.rows} history={history} onChecksChanged={onChecksChanged} />
           </div>
-          <div hidden={view !== "versions"}>
+          <div hidden={selectedView !== "versions"}>
             <Versions
-              active={view === "versions"}
+              active={selectedView === "versions"}
               name={fileName}
               rows={checked.rows}
               mapping={mapping}
               sample={fileName === SAMPLE_NAME}
             />
           </div>
-          {view === "enrich" && (
-            <Enrich dirty={setDirty} key={edits} rows={checked.rows} mapping={mapping} apply={apply} />
+          {selectedView === "enrich" && (
+            <Enrich dirty={setDirty} key={editCount} rows={checked.rows} mapping={mapping} apply={apply} />
           )}
-          {view === "quality" && (
+          {selectedView === "quality" && (
             <Quality
               initialSearch={jacket ? "WB-1009-CBL-S" : ""}
               rows={checked.rows}
@@ -275,23 +328,23 @@ export function Studio({
               apply={apply}
             />
           )}
-          {view === "channels" && <Channels rows={checked.rows} report={report} />}
-          <div hidden={view !== "photos"}>
+          {selectedView === "channels" && <Channels rows={checked.rows} report={report} />}
+          <div hidden={selectedView !== "photos"}>
             <Photos rows={checked.rows} />
           </div>
-          {view === "map" && (
+          {selectedView === "map" && (
             <Explorer
               report={report}
-              edit={(s) => {
-                setScope(s);
-                setView("sheet");
+              edit={(nextScope) => {
+                setScope(nextScope);
+                setSelectedView("sheet");
               }}
             />
           )}
-          {view === "sheet" && (
+          {selectedView === "sheet" && (
             <Sheet
               dirty={setDirty}
-              key={JSON.stringify(scope) + ":" + edits}
+              key={JSON.stringify(scope) + ":" + editCount}
               scope={scope}
               clear={() => setScope({})}
               report={report}
@@ -300,9 +353,9 @@ export function Studio({
               apply={apply}
             />
           )}
-          {view === "audit" && (
+          {selectedView === "audit" && (
             <Audit
-              rows={rows}
+              rows={rowMap}
               original={original}
               report={report}
               fileName={fileName}
@@ -310,50 +363,61 @@ export function Studio({
               edits={netChanges(history)}
             />
           )}
-          {view === "review" && (
+          {selectedView === "review" && (
             <div className="workgrid">
               <div className="queue">
                 <input
                   type="search"
                   placeholder="Find a SKU, row or problem"
                   aria-label="Search issues"
-                  value={query}
+                  value={searchQuery}
                   onChange={(e) => {
-                    search(e.target.value);
-                    setPage(0);
-                    select("");
+                    setSearchQuery(e.target.value);
+                    setPageIndex(0);
+                    setSelectedIssueId("");
                   }}
                 />
-                <div className="items" key={start + ":" + query}>
-                  {slice.map((i) => (
-                    <button key={i.id} aria-pressed={current === i} onClick={() => select(i.id)}>
-                      <span className="mono">{i.sku || "Row " + i.rowNumber}</span>
-                      <small data-level={i.severity}>{i.severity}</small>
-                      <b>{i.code.replaceAll("-", " ")}</b>
+                <div className="items" key={start + ":" + searchQuery}>
+                  {slice.map((issue) => (
+                    <button
+                      type="button"
+                      key={issue.id}
+                      aria-pressed={currentIssue === issue}
+                      onClick={() => setSelectedIssueId(issue.id)}
+                    >
+                      <span className="mono">{issue.sku || "Row " + issue.rowNumber}</span>
+                      <small data-level={issue.severity}>{issue.severity}</small>
+                      <b>{issue.code.replaceAll("-", " ")}</b>
                     </button>
                   ))}
                 </div>
-                {results.length > limit && (
+                {results.length > PAGE_SIZE && (
                   <div className="pages">
-                    <button className="link" disabled={!start} onClick={() => setPage(start / limit - 1)}>
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={!start}
+                      onClick={() => setPageIndex(start / PAGE_SIZE - 1)}
+                    >
                       Previous
                     </button>
                     {start + 1}–{start + slice.length} / {results.length}
                     <button
+                      type="button"
                       className="link"
-                      disabled={start + limit >= results.length}
-                      onClick={() => setPage(start / limit + 1)}
+                      disabled={start + PAGE_SIZE >= results.length}
+                      onClick={() => setPageIndex(start / PAGE_SIZE + 1)}
                     >
                       Next
                     </button>
                   </div>
                 )}
               </div>
-              {current ? (
+              {currentIssue ? (
                 <Inspector
-                  key={current.id + ":" + edits}
-                  issue={current}
-                  row={rows.get(current.rowNumber)!}
+                  key={currentIssue.id + ":" + editCount}
+                  issue={currentIssue}
+                  row={rowMap.get(currentIssue.rowNumber)!}
                   mapping={mapping}
                   apply={apply}
                 />
@@ -362,23 +426,23 @@ export function Studio({
               )}
             </div>
           )}
-          {view === "batch" &&
+          {selectedView === "batch" &&
             (suggestions.length ? (
-              <Batch key={edits} suggestions={suggestions} apply={apply} />
+              <Batch key={editCount} suggestions={suggestions} apply={apply} />
             ) : (
               <p className="inspect">No more suggested fixes. Review remaining issues individually.</p>
             ))}
-          {view === "timeline" && (
+          {selectedView === "timeline" && (
             <div className="batch">
-              {!edits && "Applied changes will appear here."}
+              {!editCount && "Applied changes will appear here."}
               {history
                 .slice()
                 .reverse()
-                .map((batch, i) => (
-                  <div key={i}>
-                    <h3>Batch {history.length - i}</h3>
-                    {batch.map((e, j) => (
-                      <Difference key={j} edit={e} />
+                .map((batch, index) => (
+                  <div key={index}>
+                    <h3>Batch {history.length - index}</h3>
+                    {batch.map((edit, itemIndex) => (
+                      <Difference key={itemIndex} edit={edit} />
                     ))}
                   </div>
                 ))}

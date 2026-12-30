@@ -3,7 +3,7 @@ import { FIELDS, type Row } from "@samalbanese/catalog-rules";
 import { detectMapping } from "./parse/headers";
 import { grade, propose, sellable } from "./quality";
 import { rewrite } from "./rewrite";
-import { exampleAudit } from "./ui/Consulting";
+import { exampleAudit } from "./ui/CaseStudy";
 const { mapping } = detectMapping([...FIELDS]);
 function row(i: number, extra: Record<string, string> = {}): Row {
   return {

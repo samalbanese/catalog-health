@@ -1,6 +1,6 @@
-import { Lattice } from "./Identity";
 import { useRef, useState, type DragEvent } from "react";
 import { downloadSample } from "../sample";
+import { Lattice } from "./Identity";
 
 interface Props {
   busy: boolean;
@@ -9,12 +9,12 @@ interface Props {
 }
 
 export function Intro({ busy, onFile, onSample }: Props) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
 
-  function drop(e: DragEvent) {
+  function handleDrop(e: DragEvent) {
     e.preventDefault();
-    setOver(false);
+    setDragging(false);
     const file = e.dataTransfer.files[0];
     if (file && !busy) onFile(file);
   }
@@ -32,24 +32,25 @@ export function Intro({ busy, onFile, onSample }: Props) {
           Trace broken variations, duplicate SKUs and missing product data. Review repairs in batches and
           export a corrected catalog.
         </p>
-        <a className="serviceLink" href="#consulting">
-          See a sample audit and work with Sam
-        </a>
-        <br />
-        <a href="?replay">Trace a color change across two exports</a>
-        <br />
-        <a href="?verify">Resume a saved repair check</a>
+        <div className="intro-links">
+          <a className="serviceLink" href="#consulting">
+            Example audit &amp; about Sam
+          </a>
+          <a href="?replay">Trace a color change across exports</a>
+          <a href="?verify">Resume a saved repair check</a>
+        </div>
       </div>
 
       <Lattice />
+
       <div
-        className={`drop${over ? " is-over" : ""}`}
+        className={`drop${dragging ? " is-over" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
-          setOver(true);
+          setDragging(true);
         }}
-        onDragLeave={() => setOver(false)}
-        onDrop={drop}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
       >
         <p className="drop-title">Drop a CSV, TSV, or XLSX file</p>
         <p className="drop-sub mono">Flat files and listing reports both work. Nothing is uploaded.</p>
@@ -57,11 +58,11 @@ export function Intro({ busy, onFile, onSample }: Props) {
           <button type="button" className="btn btn-primary" disabled={busy} onClick={onSample}>
             Try the sample catalog
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>
+          <button type="button" className="btn" disabled={busy} onClick={() => fileInput.current?.click()}>
             Choose a file
           </button>
           <input
-            ref={input}
+            ref={fileInput}
             type="file"
             accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls"
             hidden

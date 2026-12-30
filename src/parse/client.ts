@@ -1,5 +1,5 @@
-import type { Change } from "../repairs";
 import type { RuleSet } from "@samalbanese/catalog-rules";
+import type { Change } from "../repairs";
 import type { Mapping } from "./headers.ts";
 import type { FromWorker, ToWorker } from "./protocol.ts";
 

@@ -1,14 +1,15 @@
-import { useMemo, useRef, useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FIELDS, type FieldKey, type Report, type Row } from "@samalbanese/catalog-rules";
-import { shopify, google, amazon, templateFields, profileCsv, type Output } from "../channels";
-import { FIELD_LABELS } from "./labels";
-import { downloadText } from "../sample";
-import { catalogCsv } from "../repairs";
+import { amazon, google, profileCsv, shopify, templateFields, type Output } from "../channels";
 import { createChecker } from "../parse/client";
+import { catalogCsv } from "../repairs";
+import { downloadText } from "../sample";
+import { FIELD_LABELS } from "./labels";
 
-const channels = ["Shopify", "Google Merchant Center", "Amazon"] as const;
-type Channel = (typeof channels)[number];
-const notes: Record<Channel, string> = {
+const CHANNELS = ["Shopify", "Google Merchant Center", "Amazon"] as const;
+type Channel = (typeof CHANNELS)[number];
+
+const CHANNEL_NOTES: Record<Channel, string> = {
   Shopify:
     "Draft products only. A family shares a SKU-derived handle. Check for existing handles before import. All variants are held together if one fails a check.",
   "Google Merchant Center":
@@ -16,22 +17,26 @@ const notes: Record<Channel, string> = {
   Amazon:
     "Upload a category template to match its field names. The TSV is a staging sheet. Copy values into your original workbook after reviewing the mappings, required fields and allowed values.",
 };
+
 function Preview({ output, channel, total }: { output: Output; channel: Channel; total: number }) {
-  const [include, allow] = useState(false);
-  const [issuesOnly, filter] = useState(false);
-  const [page, move] = useState(0);
-  const flagged = output.lines.filter((l) => l.flags.length);
+  const [includeFlagged, setIncludeFlagged] = useState(false);
+  const [issuesOnly, setIssuesOnly] = useState(false);
+  const [pageStart, setPageStart] = useState(0);
+
+  const flagged = output.lines.filter((line) => line.flags.length);
   const shown = issuesOnly ? flagged : output.lines;
-  const start = page < shown.length ? page : 0;
-  const lines = include ? output.lines : output.lines.filter((l) => !l.flags.length);
+  const start = pageStart < shown.length ? pageStart : 0;
+  const exportLines = includeFlagged ? output.lines : output.lines.filter((line) => !line.flags.length);
   const stem = channel.toLowerCase().replaceAll(" ", "-");
-  const tab = channel !== "Shopify";
-  const download = () =>
+  const isTabDelimited = channel !== "Shopify";
+
+  const downloadFeed = () =>
     downloadText(
-      stem + (include ? "-review" : "-draft") + (tab ? ".tsv" : ".csv"),
-      profileCsv({ ...output, lines }, tab),
-      tab ? "text/tab-separated-values" : "text/csv",
+      `${stem}${includeFlagged ? "-review" : "-draft"}${isTabDelimited ? ".tsv" : ".csv"}`,
+      profileCsv({ ...output, lines: exportLines }, isTabDelimited),
+      isTabDelimited ? "text/tab-separated-values" : "text/csv",
     );
+
   return (
     <>
       <div className="metrics">
@@ -45,7 +50,7 @@ function Preview({ output, channel, total }: { output: Output; channel: Channel;
         </div>
         <div>
           <small>In download</small>
-          {lines.length}
+          {exportLines.length}
         </div>
       </div>
       <p>
@@ -58,16 +63,20 @@ function Preview({ output, channel, total }: { output: Output; channel: Channel;
             type="checkbox"
             checked={issuesOnly}
             onChange={(e) => {
-              filter(e.target.checked);
-              move(0);
+              setIssuesOnly(e.target.checked);
+              setPageStart(0);
             }}
           />{" "}
           Preview flagged only
         </label>
         {!!flagged.length && (
           <label>
-            <input type="checkbox" checked={include} onChange={(e) => allow(e.target.checked)} /> Include
-            flagged rows in review file
+            <input
+              type="checkbox"
+              checked={includeFlagged}
+              onChange={(e) => setIncludeFlagged(e.target.checked)}
+            />{" "}
+            Include flagged rows in review file
           </label>
         )}
       </div>
@@ -77,18 +86,18 @@ function Preview({ output, channel, total }: { output: Output; channel: Channel;
             <tr>
               <th>Source row</th>
               <th>Findings</th>
-              {output.headers.map((h, i) => (
-                <th key={i}>{h || "Blank"}</th>
+              {output.headers.map((header, index) => (
+                <th key={index}>{header || "Blank"}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {shown.slice(start, start + 10).map((l) => (
-              <tr key={l.source.rowNumber}>
-                <td>{l.source.rowNumber}</td>
-                <td>{l.flags.join(" · ") || "No flags"}</td>
-                {l.values.map((v, i) => (
-                  <td key={i}>{v || "—"}</td>
+            {shown.slice(start, start + 10).map((line) => (
+              <tr key={line.source.rowNumber}>
+                <td>{line.source.rowNumber}</td>
+                <td>{line.flags.join(" · ") || "No flags"}</td>
+                {line.values.map((value, index) => (
+                  <td key={index}>{value || "—"}</td>
                 ))}
               </tr>
             ))}
@@ -97,31 +106,42 @@ function Preview({ output, channel, total }: { output: Output; channel: Channel;
       </div>
       {shown.length > 10 && (
         <div className="pages">
-          <button className="link" disabled={!start} onClick={() => move(start - 10)}>
+          <button type="button" className="link" disabled={!start} onClick={() => setPageStart(start - 10)}>
             Previous
           </button>
           {start + 1}–{Math.min(start + 10, shown.length)} of {shown.length}
-          <button className="link" disabled={start + 10 >= shown.length} onClick={() => move(start + 10)}>
+          <button
+            type="button"
+            className="link"
+            disabled={start + 10 >= shown.length}
+            onClick={() => setPageStart(start + 10)}
+          >
             Next
           </button>
         </div>
       )}
       <div className="row-actions">
-        <button className="btn btn-primary" disabled={!lines.length} onClick={download}>
-          Download {channel} {include ? "review" : "draft"} {tab ? "TSV" : "CSV"}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!exportLines.length}
+          onClick={downloadFeed}
+        >
+          Download {channel} {includeFlagged ? "review" : "draft"} {isTabDelimited ? "TSV" : "CSV"}
         </button>
         <button
+          type="button"
           className="btn"
           disabled={!flagged.length}
           onClick={() =>
             downloadText(
-              stem + "-findings.csv",
+              `${stem}-findings.csv`,
               catalogCsv([
                 ["source_row", "sku", "findings"],
-                ...flagged.map((l) => [
-                  String(l.source.rowNumber),
-                  l.source.fields.item_sku,
-                  l.flags.join(" / "),
+                ...flagged.map((line) => [
+                  String(line.source.rowNumber),
+                  line.source.fields.item_sku,
+                  line.flags.join(" / "),
                 ]),
               ]),
               "text/csv",
@@ -134,13 +154,15 @@ function Preview({ output, channel, total }: { output: Output; channel: Channel;
     </>
   );
 }
+
 export function Channels({ rows, report }: { rows: Row[]; report: Report }) {
-  const [channel, choose] = useState<Channel>("Shopify");
+  const [channel, setChannel] = useState<Channel>("Shopify");
   const [currency, setCurrency] = useState("USD");
   const [headers, setHeaders] = useState<string[]>([]);
-  const [fields, map] = useState<(FieldKey | null)[]>([]);
-  const [message, notify] = useState("");
+  const [fields, setFields] = useState<(FieldKey | null)[]>([]);
+  const [message, setMessage] = useState("");
   const worker = useRef<ReturnType<typeof createChecker> | null>(null);
+
   useEffect(
     () => () => {
       worker.current?.dispose();
@@ -148,29 +170,31 @@ export function Channels({ rows, report }: { rows: Row[]; report: Report }) {
     },
     [],
   );
-  async function load(file: File) {
+
+  async function loadTemplate(file: File) {
     worker.current?.dispose();
     const client = createChecker();
     worker.current = client;
-    notify("Reading template…");
+    setMessage("Reading template…");
     setHeaders([]);
-    map([]);
+    setFields([]);
     try {
       const data = await client.load(file, true);
       if (worker.current !== client) return;
       setHeaders(data.headers);
-      map(templateFields(data.headers));
-      notify(
-        file.name + " · header row " + (data.headerRow + 1) + (data.sheetName ? " · " + data.sheetName : ""),
+      setFields(templateFields(data.headers));
+      setMessage(
+        `${file.name} · header row ${data.headerRow + 1}${data.sheetName ? ` · ${data.sheetName}` : ""}`,
       );
     } catch (e) {
-      if (client === worker.current) notify((e as Error).message);
+      if (client === worker.current) setMessage((e as Error).message);
     } finally {
       client.dispose();
       if (client === worker.current) worker.current = null;
     }
   }
-  const tooLarge = rows.length * headers.length > 5000000;
+
+  const tooLarge = rows.length * headers.length > 5_000_000;
   const output = useMemo(
     () =>
       channel === "Shopify"
@@ -182,15 +206,16 @@ export function Channels({ rows, report }: { rows: Row[]; report: Report }) {
           : google(rows, report, currency),
     [channel, rows, report, headers, fields, currency, tooLarge],
   );
+
   return (
     <div className="deskPanel">
       <h3>Channel exports</h3>
       <div className="editTools">
         <label>
           Destination
-          <select value={channel} onChange={(e) => choose(e.target.value as Channel)}>
-            {channels.map((c) => (
-              <option key={c}>{c}</option>
+          <select value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
+            {CHANNELS.map((item) => (
+              <option key={item}>{item}</option>
             ))}
           </select>
         </label>
@@ -198,8 +223,8 @@ export function Channels({ rows, report }: { rows: Row[]; report: Report }) {
           <label>
             Source currency (no conversion)
             <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              {["USD", "CAD", "GBP", "EUR", "AUD", "JPY"].map((c) => (
-                <option key={c}>{c}</option>
+              {["USD", "CAD", "GBP", "EUR", "AUD", "JPY"].map((code) => (
+                <option key={code}>{code}</option>
               ))}
             </select>
           </label>
@@ -211,15 +236,15 @@ export function Channels({ rows, report }: { rows: Row[]; report: Report }) {
               type="file"
               accept=".tsv,.txt,.csv,.xlsx,.xlsm,.xls"
               onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void load(f);
+                const file = e.target.files?.[0];
+                if (file) void loadTemplate(file);
                 e.target.value = "";
               }}
             />
           </label>
         )}
       </div>
-      <p>{notes[channel]}</p>
+      <p>{CHANNEL_NOTES[channel]}</p>
       {channel === "Amazon" && (
         <>
           <p role="status">{message}</p>
@@ -228,19 +253,23 @@ export function Channels({ rows, report }: { rows: Row[]; report: Report }) {
               <summary>
                 Review column mapping · {fields.filter(Boolean).length} of {headers.length} matched
               </summary>
-              {headers.map((h, i) => (
-                <label key={i}>
-                  {i + 1}. {h || "Blank"}
+              {headers.map((header, index) => (
+                <label key={index}>
+                  {index + 1}. {header || "Blank"}
                   <select
-                    value={fields[i] ?? ""}
+                    value={fields[index] ?? ""}
                     onChange={(e) =>
-                      map(fields.map((k, j) => (i === j ? (e.target.value as FieldKey) || null : k)))
+                      setFields(
+                        fields.map((current, itemIndex) =>
+                          index === itemIndex ? (e.target.value as FieldKey) || null : current,
+                        ),
+                      )
                     }
                   >
                     <option value="">Leave blank</option>
-                    {FIELDS.map((k) => (
-                      <option key={k} value={k}>
-                        {FIELD_LABELS[k]}
+                    {FIELDS.map((key) => (
+                      <option key={key} value={key}>
+                        {FIELD_LABELS[key]}
                       </option>
                     ))}
                   </select>

@@ -1,32 +1,34 @@
-import { useMemo, useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FIELDS,
-  type FieldKey,
+  SEVERITIES,
   type Family,
-  type Row,
+  type FieldKey,
   type Issue,
   type Report,
-  SEVERITIES,
+  type Row,
 } from "@samalbanese/catalog-rules";
-import { FIELD_LABELS } from "./labels";
-import { change, type Change } from "../repairs";
-import type { Mapping } from "../parse/headers";
 import { auditHtml, priorities, type AuditProps } from "../audit";
+import type { Mapping } from "../parse/headers";
+import { change, type Change } from "../repairs";
 import { downloadText } from "../sample";
+import { FIELD_LABELS } from "./labels";
 
-function members(f: Family) {
-  return f.parent ? [f.parent, ...f.children] : f.children;
+function familyMembers(family: Family): Row[] {
+  return family.parent ? [family.parent, ...family.children] : family.children;
 }
-function matches(r: Row, q: string) {
+
+function matchesQuery(row: Row, query: string): boolean {
   return [
-    r.fields.item_sku,
-    r.fields.item_name,
-    r.fields.parent_sku,
-    r.fields.color_name,
-    r.fields.size_name,
-    String(r.rowNumber),
-  ].some((v) => v.toLowerCase().includes(q));
+    row.fields.item_sku,
+    row.fields.item_name,
+    row.fields.parent_sku,
+    row.fields.color_name,
+    row.fields.size_name,
+    String(row.rowNumber),
+  ].some((value) => value.toLowerCase().includes(query));
 }
+
 function indexIssues(issues: Issue[]) {
   const index = new Map<number, Issue[]>();
   for (const issue of issues) {
@@ -36,76 +38,93 @@ function indexIssues(issues: Issue[]) {
   }
   return index;
 }
-type Index = ReturnType<typeof indexIssues>;
-function worst(issues: Issue[]) {
-  return SEVERITIES.find((s) => issues.some((i) => i.severity === s)) ?? "clean";
+
+type IssueIndex = ReturnType<typeof indexIssues>;
+
+function worstTone(issues: Issue[]) {
+  return SEVERITIES.find((severity) => issues.some((issue) => issue.severity === severity)) ?? "clean";
 }
+
 function Pager({
   size,
   start,
   count,
-  move,
+  onMove,
 }: {
   size: number;
   start: number;
   count: number;
-  move: (start: number) => void;
+  onMove: (start: number) => void;
 }) {
   if (count <= size) return null;
   return (
     <div className="pages">
-      <button className="link" disabled={!start} onClick={() => move(start - size)}>
+      <button type="button" className="link" disabled={!start} onClick={() => onMove(start - size)}>
         Previous
       </button>
       {start + 1}–{Math.min(count, start + size)} of {count}
-      <button className="link" disabled={start + size >= count} onClick={() => move(start + size)}>
+      <button
+        type="button"
+        className="link"
+        disabled={start + size >= count}
+        onClick={() => onMove(start + size)}
+      >
         Next
       </button>
     </div>
   );
 }
-function nodeStatus(row: Row, index: Index) {
-  return worst(index.get(row.rowNumber) ?? []);
+
+function nodeStatus(row: Row, index: IssueIndex) {
+  return worstTone(index.get(row.rowNumber) ?? []);
 }
+
 function Branch({
   family,
   index,
-  open,
+  onOpen,
   query,
 }: {
   family: Family;
-  index: Index;
-  open: (row?: Row) => void;
+  index: IssueIndex;
+  onOpen: (row?: Row) => void;
   query: string;
 }) {
-  const match = query ? family.children.findIndex((r) => r.fields.item_sku.toLowerCase() === query) : -1;
-  const [start, move] = useState(Math.floor(Math.max(0, match) / 12) * 12);
+  const matchedChild = query
+    ? family.children.findIndex((row) => row.fields.item_sku.toLowerCase() === query)
+    : -1;
+  const [start, setStart] = useState(Math.floor(Math.max(0, matchedChild) / 12) * 12);
+  const [selectedRowNumber, setSelectedRowNumber] = useState<number | undefined>(
+    family.children[matchedChild]?.rowNumber,
+  );
+
   const parent = family.parent;
-  const [number, focus] = useState<number | undefined>(family.children[match]?.rowNumber);
-  const list = family.children.slice(start, start + 12);
+  const visibleChildren = family.children.slice(start, start + 12);
   const selected =
-    members(family).find((r) => r.rowNumber === number) ??
-    list.find((r) => index.has(r.rowNumber)) ??
+    familyMembers(family).find((row) => row.rowNumber === selectedRowNumber) ??
+    visibleChildren.find((row) => index.has(row.rowNumber)) ??
     parent ??
-    list[0];
+    visibleChildren[0];
   const issues = index.get(selected.rowNumber) ?? [];
+
   return (
     <div className="branch">
       <div className="branchTop">
         <span className="mono">
-          {family.kind === "standalone" ? "STANDALONE" : family.children.length + " VARIANTS"}
+          {family.kind === "standalone" ? "STANDALONE" : `${family.children.length} VARIANTS`}
         </span>
-        <button className="btn" onClick={() => open()}>
+        <button type="button" className="btn" onClick={() => onOpen()}>
           Edit group
         </button>
       </div>
       <div className="tree">
         {parent ? (
           <button
+            type="button"
             className="rootNode"
             aria-pressed={parent === selected}
             data-tone={nodeStatus(parent, index)}
-            onClick={() => focus(parent.rowNumber)}
+            onClick={() => setSelectedRowNumber(parent.rowNumber)}
           >
             <small>PARENT · {nodeStatus(parent, index)}</small>
             <strong>{parent.fields.item_sku}</strong>
@@ -115,17 +134,18 @@ function Branch({
             Parent missing · {family.children[0]?.fields.parent_sku || "No SKU"}
           </strong>
         ) : null}
-        <div className={"leaves " + (family.kind === "standalone" ? "single" : "")}>
-          {list.map((row) => (
+        <div className={`leaves ${family.kind === "standalone" ? "single" : ""}`.trim()}>
+          {visibleChildren.map((row) => (
             <button
+              type="button"
               key={row.rowNumber}
               data-tone={nodeStatus(row, index)}
               aria-pressed={row === selected}
-              onClick={() => focus(row.rowNumber)}
+              onClick={() => setSelectedRowNumber(row.rowNumber)}
             >
               <strong>
                 {[row.fields.color_name, row.fields.size_name].filter(Boolean).join(" / ") ||
-                  "Row " + row.rowNumber}
+                  `Row ${row.rowNumber}`}
               </strong>
               <span>{row.fields.item_sku || "No SKU"}</span>
               <small>{nodeStatus(row, index)}</small>
@@ -137,9 +157,9 @@ function Branch({
         count={family.children.length}
         size={12}
         start={start}
-        move={(n) => {
-          move(n);
-          focus(family.children[n]?.rowNumber);
+        onMove={(nextStart) => {
+          setStart(nextStart);
+          setSelectedRowNumber(family.children[nextStart]?.rowNumber);
         }}
       />
       <div className="detail">
@@ -148,48 +168,55 @@ function Branch({
         </span>
         <h3>{selected.fields.item_name || "Untitled item"}</h3>
         {issues.length ? (
-          issues.map((i) => (
-            <p key={i.id}>
-              {i.problem} {i.suggestedFix}
+          issues.map((issue) => (
+            <p key={issue.id}>
+              {issue.problem} {issue.suggestedFix}
             </p>
           ))
         ) : (
           <p>No issues detected on this row.</p>
         )}
-        <button className="btn btn-primary" onClick={() => open(selected)}>
+        <button type="button" className="btn btn-primary" onClick={() => onOpen(selected)}>
           Edit row {selected.rowNumber}
         </button>
       </div>
     </div>
   );
 }
+
 export interface Scope {
   family?: string;
   row?: number;
 }
+
 export function Explorer({ report, edit }: { report: Report; edit: (scope: Scope) => void }) {
-  const [query, search] = useState(""),
-    [filter, filterBy] = useState("all"),
-    [key, select] = useState<string>();
-  const [start, move] = useState(0);
+  const [query, setQuery] = useState("");
+  const [severityFilter, setSeverityFilter] = useState("all");
+  const [selectedKey, setSelectedKey] = useState<string>();
+  const [start, setStart] = useState(0);
+
   const index = useMemo(() => indexIssues(report.issues), [report]);
   const groups = useMemo(
     () =>
-      report.families.map((f) => {
-        const issues = members(f).flatMap((r) => index.get(r.rowNumber) ?? []);
-        return { f, tone: worst(issues), count: issues.length };
+      report.families.map((family) => {
+        const issues = familyMembers(family).flatMap((row) => index.get(row.rowNumber) ?? []);
+        return { family, tone: worstTone(issues), count: issues.length };
       }),
     [report, index],
   );
-  const q = query.trim().toLowerCase();
-  const results = groups.filter(
-    ({ f, tone }) =>
-      (filter === "all" || tone === filter) &&
-      (!q || f.key.toLowerCase().includes(q) || members(f).some((r) => matches(r, q))),
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = groups.filter(
+    ({ family, tone }) =>
+      (severityFilter === "all" || tone === severityFilter) &&
+      (!normalizedQuery ||
+        family.key.toLowerCase().includes(normalizedQuery) ||
+        familyMembers(family).some((row) => matchesQuery(row, normalizedQuery))),
   );
-  const offset = start >= results.length ? 0 : start;
-  const shown = results.slice(offset, offset + 36);
-  const current = shown.find((g) => g.f.key === key) ?? shown[0];
+  const offset = start >= filtered.length ? 0 : start;
+  const shown = filtered.slice(offset, offset + 36);
+  const current = shown.find((group) => group.family.key === selectedKey) ?? shown[0];
+
   return (
     <div className="explorer">
       <div className="atlas">
@@ -201,55 +228,56 @@ export function Explorer({ report, edit }: { report: Report; edit: (scope: Scope
           placeholder="Search SKU, title or size"
           value={query}
           onChange={(e) => {
-            search(e.target.value);
-            move(0);
-            select(undefined);
+            setQuery(e.target.value);
+            setStart(0);
+            setSelectedKey(undefined);
           }}
         />
         <select
           aria-label="Group severity"
-          value={filter}
+          value={severityFilter}
           onChange={(e) => {
-            filterBy(e.target.value);
-            move(0);
-            select(undefined);
+            setSeverityFilter(e.target.value);
+            setStart(0);
+            setSelectedKey(undefined);
           }}
         >
-          {["all", ...SEVERITIES, "clean"].map((t) => (
-            <option key={t} value={t}>
-              {t === "all" ? "All groups" : t} ·{" "}
-              {t === "all" ? groups.length : groups.filter((g) => g.tone === t).length}
+          {["all", ...SEVERITIES, "clean"].map((tone) => (
+            <option key={tone} value={tone}>
+              {tone === "all" ? "All groups" : tone} ·{" "}
+              {tone === "all" ? groups.length : groups.filter((group) => group.tone === tone).length}
             </option>
           ))}
         </select>
         <div className="tiles">
-          {shown.map(({ f, tone, count }) => (
+          {shown.map(({ family, tone, count }) => (
             <button
-              key={f.key}
-              title={f.key + " · " + tone}
-              aria-label={f.key + " · " + tone + " · " + count + " issues"}
+              type="button"
+              key={family.key}
+              title={`${family.key} · ${tone}`}
+              aria-label={`${family.key} · ${tone} · ${count} issues`}
               data-tone={tone}
-              aria-pressed={current.f === f}
-              onClick={() => select(f.key)}
+              aria-pressed={current.family === family}
+              onClick={() => setSelectedKey(family.key)}
             >
               {count || "✓"}
             </button>
           ))}
         </div>
-        <Pager size={36} count={results.length} start={offset} move={move} />
+        <Pager size={36} count={filtered.length} start={offset} onMove={setStart} />
         {current && (
           <p className="mono">
-            {current.f.key} · {current.tone} · {current.count} issues
+            {current.family.key} · {current.tone} · {current.count} issues
           </p>
         )}
       </div>
       {current ? (
         <Branch
-          key={JSON.stringify([current.f.key, q])}
-          query={q}
-          family={current.f}
+          key={JSON.stringify([current.family.key, normalizedQuery])}
+          query={normalizedQuery}
+          family={current.family}
           index={index}
-          open={(row) => edit(row ? { row: row.rowNumber } : { family: current.f.key })}
+          onOpen={(row) => edit(row ? { row: row.rowNumber } : { family: current.family.key })}
         />
       ) : (
         <p className="inspect">No matching groups.</p>
@@ -267,87 +295,96 @@ interface SheetProps {
   clear: () => void;
   apply: (batch: Change[]) => void;
 }
+
 export function Sheet({ dirty, rows, report, mapping, scope, clear, apply }: SheetProps) {
   const fields = FIELDS.filter((f) => mapping[f] != null);
   const index = useMemo(() => indexIssues(report.issues), [report]);
-  const [query, search] = useState(""),
-    [start, move] = useState(0);
-  const [field, pick] = useState<FieldKey>(
+  const [query, setQuery] = useState("");
+  const [start, setStart] = useState(0);
+  const [field, setField] = useState<FieldKey>(
     () =>
       fields.find((f) => f === index.get(scope.row ?? 0)?.[0].field) ??
       fields.find((f) => f === "item_name") ??
       fields[0],
   );
-  const [selected, select] = useState(new Set<number>()),
-    [draft, stage] = useState(new Map<number, string>()),
-    [value, fill] = useState("");
-  const [preview, review] = useState(false);
+  const [selectedRows, setSelectedRows] = useState(new Set<number>());
+  const [draft, setDraft] = useState(new Map<number, string>());
+  const [sharedValue, setSharedValue] = useState("");
+  const [previewing, setPreviewing] = useState(false);
+
   useEffect(() => {
     dirty(draft.size > 0);
     return () => dirty(false);
   }, [draft.size, dirty]);
-  const group = report.families.find((f) => f.key === scope.family);
+
+  const group = report.families.find((family) => family.key === scope.family);
   const source =
     scope.family !== undefined
       ? group
-        ? members(group)
+        ? familyMembers(group)
         : []
       : scope.row
-        ? rows.filter((r) => r.rowNumber === scope.row)
+        ? rows.filter((row) => row.rowNumber === scope.row)
         : rows;
-  const q = query.trim().toLowerCase();
-  const filtered = q ? source.filter((r) => matches(r, q)) : source;
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = normalizedQuery ? source.filter((row) => matchesQuery(row, normalizedQuery)) : source;
   const page = filtered.slice(start, start + 20);
-  const batch = source.flatMap((r) => {
-    const text = draft.get(r.rowNumber);
-    return text !== undefined && text.trim() !== r.fields[field]
-      ? [change(r, field, mapping[field]!, text)]
+  const batch = source.flatMap((row) => {
+    const text = draft.get(row.rowNumber);
+    return text !== undefined && text.trim() !== row.fields[field]
+      ? [change(row, field, mapping[field]!, text)]
       : [];
   });
+
   if (!fields.length) return <p className="inspect">Map a column to edit rows.</p>;
-  function setPageSelection(on: boolean) {
-    const next = new Set(selected);
-    for (const r of page) {
-      if (on) next.add(r.rowNumber);
-      else next.delete(r.rowNumber);
+
+  function setPageSelection(checked: boolean) {
+    const next = new Set(selectedRows);
+    for (const row of page) {
+      if (checked) next.add(row.rowNumber);
+      else next.delete(row.rowNumber);
     }
-    select(next);
+    setSelectedRows(next);
   }
-  const invalid = batch.some((e) => !e.after);
-  if (preview)
+
+  const invalid = batch.some((edit) => !edit.after);
+
+  if (previewing) {
     return (
       <div className="batch">
         <h3>Review {batch.length} changes</h3>
         <p>Review all staged rows, including those outside your search.</p>
         <div className="draftList">
-          {batch.map((e) => (
-            <div key={e.row} className="difference">
+          {batch.map((edit) => (
+            <div key={edit.row} className="difference">
               <small className="mono">
-                Row {e.row} · {e.sku} · {FIELD_LABELS[e.field]}
+                Row {edit.row} · {edit.sku} · {FIELD_LABELS[edit.field]}
               </small>
-              <del>{e.before || "Blank"}</del> → <ins>{e.after}</ins>
+              <del>{edit.before || "Blank"}</del> → <ins>{edit.after}</ins>
             </div>
           ))}
         </div>
         <div className="row-actions">
-          <button className="btn btn-primary" onClick={() => apply(batch)}>
+          <button type="button" className="btn btn-primary" onClick={() => apply(batch)}>
             Apply batch and recheck
           </button>
-          <button className="btn" onClick={() => review(false)}>
+          <button type="button" className="btn" onClick={() => setPreviewing(false)}>
             Back to sheet
           </button>
         </div>
       </div>
     );
+  }
+
   return (
     <div className="sheet">
       <div className="branchTop">
         <h3>
-          {scope.family !== undefined ? scope.family : scope.row ? "Row " + scope.row : "All products"} ·{" "}
+          {scope.family !== undefined ? scope.family : scope.row ? `Row ${scope.row}` : "All products"} ·{" "}
           {filtered.length} rows
         </h3>
         {(scope.row || scope.family) && (
-          <button className="link" disabled={!!draft.size} onClick={clear}>
+          <button type="button" className="link" disabled={!!draft.size} onClick={clear}>
             Show full catalog
           </button>
         )}
@@ -360,8 +397,8 @@ export function Sheet({ dirty, rows, report, mapping, scope, clear, apply }: She
             placeholder="SKU, title, color, size"
             value={query}
             onChange={(e) => {
-              search(e.target.value);
-              move(0);
+              setQuery(e.target.value);
+              setStart(0);
             }}
           />
         </label>
@@ -371,8 +408,8 @@ export function Sheet({ dirty, rows, report, mapping, scope, clear, apply }: She
             value={field}
             disabled={!!draft.size}
             onChange={(e) => {
-              pick(e.target.value as FieldKey);
-              fill("");
+              setField(e.target.value as FieldKey);
+              setSharedValue("");
             }}
           >
             {fields.map((f) => (
@@ -384,18 +421,19 @@ export function Sheet({ dirty, rows, report, mapping, scope, clear, apply }: She
         </label>
         <label>
           Shared value
-          <input value={value} onChange={(e) => fill(e.target.value)} />
+          <input value={sharedValue} onChange={(e) => setSharedValue(e.target.value)} />
         </label>
         <button
+          type="button"
           className="btn"
-          disabled={!value.trim() || !selected.size}
+          disabled={!sharedValue.trim() || !selectedRows.size}
           onClick={() => {
             const next = new Map(draft);
-            for (const n of selected) next.set(n, value);
-            stage(next);
+            for (const rowNumber of selectedRows) next.set(rowNumber, sharedValue);
+            setDraft(next);
           }}
         >
-          Fill {selected.size} selected
+          Fill {selectedRows.size} selected
         </button>
       </div>
       <p>
@@ -410,7 +448,7 @@ export function Sheet({ dirty, rows, report, mapping, scope, clear, apply }: She
                 <input
                   aria-label="Select visible rows"
                   type="checkbox"
-                  checked={!!page.length && page.every((r) => selected.has(r.rowNumber))}
+                  checked={!!page.length && page.every((row) => selectedRows.has(row.rowNumber))}
                   onChange={(e) => setPageSelection(e.target.checked)}
                 />
               </th>
@@ -421,65 +459,71 @@ export function Sheet({ dirty, rows, report, mapping, scope, clear, apply }: She
             </tr>
           </thead>
           <tbody>
-            {page.map((r) => (
-              <tr key={r.rowNumber} data-picked={selected.has(r.rowNumber)}>
+            {page.map((row) => (
+              <tr key={row.rowNumber} data-picked={selectedRows.has(row.rowNumber)}>
                 <td>
                   <input
-                    aria-label={"Select row " + r.rowNumber}
+                    aria-label={`Select row ${row.rowNumber}`}
                     type="checkbox"
-                    checked={selected.has(r.rowNumber)}
+                    checked={selectedRows.has(row.rowNumber)}
                     onChange={(e) => {
-                      const next = new Set(selected);
-                      if (e.target.checked) next.add(r.rowNumber);
-                      else next.delete(r.rowNumber);
-                      select(next);
+                      const next = new Set(selectedRows);
+                      if (e.target.checked) next.add(row.rowNumber);
+                      else next.delete(row.rowNumber);
+                      setSelectedRows(next);
                     }}
                   />
                 </td>
                 <td>
-                  <small>{r.rowNumber}</small> {r.fields.item_sku || "No SKU"}
+                  <small>{row.rowNumber}</small> {row.fields.item_sku || "No SKU"}
                 </td>
                 <td>
-                  {r.fields.color_name} {r.fields.size_name}
+                  {row.fields.color_name} {row.fields.size_name}
                 </td>
                 <td>
                   <textarea
                     rows={field === "item_name" ? 2 : 1}
-                    aria-label={FIELD_LABELS[field] + " row " + r.rowNumber}
-                    value={draft.get(r.rowNumber) ?? r.fields[field]}
+                    aria-label={`${FIELD_LABELS[field]} row ${row.rowNumber}`}
+                    value={draft.get(row.rowNumber) ?? row.fields[field]}
                     onChange={(e) => {
                       const next = new Map(draft);
-                      if (e.target.value === r.fields[field]) next.delete(r.rowNumber);
-                      else next.set(r.rowNumber, e.target.value);
-                      stage(next);
+                      if (e.target.value === row.fields[field]) next.delete(row.rowNumber);
+                      else next.set(row.rowNumber, e.target.value);
+                      setDraft(next);
                     }}
                   />
-                  {draft.has(r.rowNumber) && <small>Was {r.fields[field] || "blank"}</small>}
+                  {draft.has(row.rowNumber) && <small>Was {row.fields[field] || "blank"}</small>}
                 </td>
-                <td>{index.get(r.rowNumber)?.length ?? 0}</td>
+                <td>{index.get(row.rowNumber)?.length ?? 0}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       {!page.length && <p>No matching rows.</p>}
-      <Pager size={20} count={filtered.length} start={start} move={move} />
+      <Pager size={20} count={filtered.length} start={start} onMove={setStart} />
       {invalid && (
         <p role="alert">
           Blank replacements are disabled in bulk editing. Enter a value or restore the original cell.
         </p>
       )}
       <div className="row-actions">
-        <button className="btn btn-primary" disabled={!batch.length || invalid} onClick={() => review(true)}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!batch.length || invalid}
+          onClick={() => setPreviewing(true)}
+        >
           Review {batch.length} changes
         </button>
         <button
+          type="button"
           className="btn"
-          disabled={!draft.size && !selected.size}
+          disabled={!draft.size && !selectedRows.size}
           onClick={() => {
-            stage(new Map());
-            select(new Set());
-            fill("");
+            setDraft(new Map());
+            setSelectedRows(new Set());
+            setSharedValue("");
           }}
         >
           Discard draft
@@ -488,45 +532,48 @@ export function Sheet({ dirty, rows, report, mapping, scope, clear, apply }: She
     </div>
   );
 }
+
 function Compare({ rows, edits }: { rows: Map<number, Row>; edits: Change[] }) {
-  const ids = [...new Set(edits.map((e) => e.row))];
-  const [id, choose] = useState(ids[0]);
-  const number = ids.includes(id) ? id : ids[0];
-  const fields = rows.get(number)?.fields;
+  const rowIds = [...new Set(edits.map((edit) => edit.row))];
+  const [selectedId, setSelectedId] = useState(rowIds[0]);
+  const activeId = rowIds.includes(selectedId) ? selectedId : rowIds[0];
+  const fields = rows.get(activeId)?.fields;
   if (!fields) return null;
+
   const before = { ...fields };
-  const touched = edits.filter((e) => e.row === number);
-  for (const e of touched) before[e.field] = e.before;
+  const touched = edits.filter((edit) => edit.row === activeId);
+  for (const edit of touched) before[edit.field] = edit.before;
   const keys = new Set<FieldKey>([
     "color_name",
     "size_name",
     "standard_price",
     "sale_price",
-    ...touched.map((e) => e.field),
+    ...touched.map((edit) => edit.field),
   ]);
   keys.delete("item_name");
+
   return (
     <div className="compare">
       <label>
         Compare changed listings
-        <select value={number} onChange={(e) => choose(Number(e.target.value))}>
-          {ids.map((n) => (
-            <option value={n} key={n}>
-              Row {n} · {rows.get(n)?.fields.item_sku || "No SKU"}
+        <select value={activeId} onChange={(e) => setSelectedId(Number(e.target.value))}>
+          {rowIds.map((rowId) => (
+            <option value={rowId} key={rowId}>
+              Row {rowId} · {rows.get(rowId)?.fields.item_sku || "No SKU"}
             </option>
           ))}
         </select>
       </label>
       <div>
-        {[before, fields].map((data, i) => (
-          <article key={i}>
-            <small className="mono">{i ? "REVIEWED" : "ORIGINAL"}</small>
+        {[before, fields].map((data, index) => (
+          <article key={index}>
+            <small className="mono">{index ? "REVIEWED" : "ORIGINAL"}</small>
             <h3>{data.item_name || "Untitled product"}</h3>
             {[...keys]
-              .filter((k) => before[k] || fields[k])
-              .map((k) => (
-                <p key={k} data-changed={before[k] !== fields[k]}>
-                  <b>{FIELD_LABELS[k]}</b> {data[k] || "Blank"}
+              .filter((key) => before[key] || fields[key])
+              .map((key) => (
+                <p key={key} data-changed={before[key] !== fields[key]}>
+                  <b>{FIELD_LABELS[key]}</b> {data[key] || "Blank"}
                 </p>
               ))}
           </article>
@@ -535,14 +582,17 @@ function Compare({ rows, edits }: { rows: Map<number, Row>; edits: Change[] }) {
     </div>
   );
 }
+
 export function Audit(props: AuditProps & { rows: Map<number, Row> }) {
   const { report, original, fileName, edits, ruleLabel } = props;
   const groups = priorities(report.issues);
+
   return (
     <div className="audit">
       <div className="branchTop">
         <h3>Catalog audit</h3>
         <button
+          type="button"
           className="btn btn-primary"
           onClick={() =>
             downloadText(fileName.replace(/\.[^.]+$/, "") + "-audit.html", auditHtml(props), "text/html")
@@ -580,7 +630,7 @@ export function Audit(props: AuditProps & { rows: Map<number, Row> }) {
           <span className="meter">
             <i
               data-tone={sample.severity}
-              style={{ width: (100 * count) / Math.max(...groups.map((g) => g.count)) + "%" }}
+              style={{ width: `${(100 * count) / Math.max(...groups.map((group) => group.count))}%` }}
             />
           </span>
           <b>{count}</b>

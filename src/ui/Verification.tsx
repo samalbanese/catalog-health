@@ -50,43 +50,48 @@ export function exampleHistory(): Ledger {
   };
 }
 
-function encodeBook(book: Ledger) {
+function encodeBook(book: Ledger): string {
   const text = JSON.stringify(book);
-  if (new Blob([text]).size > maxBytes)
+  if (new Blob([text]).size > maxBytes) {
     throw Error("This repair file exceeds 16 MB. Save the previous history and start a smaller batch.");
+  }
   return text;
 }
+
 function Queue({ book }: { book: Ledger }) {
-  const [filter, setFilter] = useState("All"),
-    [query, search] = useState(""),
-    [limit, show] = useState(30);
-  const [selected, select] = useState(-1);
-  const position = selected < 0 ? book.runs.length - 1 : selected;
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(30);
+  const [selectedIndex, setSelectedIndex] = useState(-1);
+
+  const position = selectedIndex < 0 ? book.runs.length - 1 : selectedIndex;
   const results = useMemo(() => review(book, position), [book, position]);
   const visible = results.filter(
     ({ repair, status, owner }) =>
-      (filter === "All" || status === filter) &&
-      [repair.sku, repair.family, owner, FIELD_LABELS[repair.field]].some((s) =>
-        s.toLowerCase().includes(query.trim().toLowerCase()),
+      (statusFilter === "All" || status === statusFilter) &&
+      [repair.sku, repair.family, owner, FIELD_LABELS[repair.field]].some((text) =>
+        text.toLowerCase().includes(searchQuery.trim().toLowerCase()),
       ),
   );
+
   return (
     <section className="verifyQueue">
       <div className="verifyLine">
         <label>
           Check history
-          <select value={position} onChange={(e) => select(Number(e.target.value))}>
+          <select value={position} onChange={(e) => setSelectedIndex(Number(e.target.value))}>
             {book.runs
-              .map((r, i) => (
-                <option key={r.at} value={i}>
-                  {new Date(r.at).toLocaleString()}
-                  {i === book.runs.length - 1 ? " · Latest" : ""}
+              .map((run, index) => (
+                <option key={run.at} value={index}>
+                  {new Date(run.at).toLocaleString()}
+                  {index === book.runs.length - 1 ? " · Latest" : ""}
                 </option>
               ))
               .reverse()}
           </select>
         </label>
         <button
+          type="button"
           className="btn"
           onClick={() => downloadText("verification-summary.txt", summary(results), "text/plain")}
         >
@@ -94,17 +99,20 @@ function Queue({ book }: { book: Ledger }) {
         </button>
       </div>
       <div className="verifyStats">
-        {["All", ...outcomes].map((s) => (
+        {["All", ...outcomes].map((outcome) => (
           <button
-            key={s}
-            aria-pressed={filter === s}
+            type="button"
+            key={outcome}
+            aria-pressed={statusFilter === outcome}
             onClick={() => {
-              setFilter(s);
-              show(30);
+              setStatusFilter(outcome);
+              setVisibleLimit(30);
             }}
           >
-            <strong>{s === "All" ? results.length : results.filter((r) => r.status === s).length}</strong>
-            {s}
+            <strong>
+              {outcome === "All" ? results.length : results.filter((item) => item.status === outcome).length}
+            </strong>
+            {outcome}
           </button>
         ))}
       </div>
@@ -116,34 +124,39 @@ function Queue({ book }: { book: Ledger }) {
         type="search"
         placeholder="Find SKU, family, field or owner"
         aria-label="Filter verification"
-        value={query}
+        value={searchQuery}
         onChange={(e) => {
-          search(e.target.value);
-          show(30);
+          setSearchQuery(e.target.value);
+          setVisibleLimit(30);
         }}
       />
       {!visible.length && <p>No fields match these filters.</p>}
-      {visible.slice(0, limit).map(({ repair: r, status, readings, first, gap, owner, reopened }) => (
-        <details key={JSON.stringify([position, r.sku, r.field])}>
+      {visible.slice(0, visibleLimit).map(({ repair, status, readings, first, gap, owner, reopened }) => (
+        <details key={JSON.stringify([position, repair.sku, repair.field])}>
           <summary>
-            <span className={"verdict v" + status}>{status}</span>{" "}
+            <span className={`verdict v${status}`}>{status}</span>{" "}
             <strong>
               {reopened ? "Reopened · " : ""}
-              {r.sku}
+              {repair.sku}
             </strong>{" "}
-            · {FIELD_LABELS[r.field]} · {owner}
+            · {FIELD_LABELS[repair.field]} · {owner}
           </summary>
           <p>
-            Family {r.family} {first && " · First observed difference at " + first}
+            Family {repair.family}
+            {first && ` · First observed difference at ${first}`}
             {gap && " · Earlier evidence missing. Source unknown."}
           </p>
           <div className="verifyValues">
-            {["Original", "Approved", ...stages].map((s, i) => {
-              const v = [r.before, r.after, ...readings][i];
+            {["Original", "Approved", ...stages].map((stage, index) => {
+              const value = [repair.before, repair.after, ...readings][index];
               return (
-                <div key={s}>
-                  <small>{s}</small>
-                  {typeof v === "string" ? v || <em>Blank cell</em> : <em>{v?.gap ?? "No feed"}</em>}
+                <div key={stage}>
+                  <small>{stage}</small>
+                  {typeof value === "string" ? (
+                    value || <em>Blank cell</em>
+                  ) : (
+                    <em>{value?.gap ?? "No feed"}</em>
+                  )}
                 </div>
               );
             })}
@@ -160,8 +173,8 @@ function Queue({ book }: { book: Ledger }) {
           </p>
         </details>
       ))}
-      {visible.length > limit && (
-        <button className="btn" onClick={() => show(limit + 30)}>
+      {visible.length > visibleLimit && (
+        <button type="button" className="btn" onClick={() => setVisibleLimit(visibleLimit + 30)}>
           Show more fields
         </button>
       )}
@@ -180,15 +193,17 @@ export function Verification({
   standalone?: boolean;
   onChecksChanged?: (value: boolean) => void;
 }) {
-  const [book, setBook] = useState<Ledger>(),
-    [scope, label] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false),
-    [unsaved, mark] = useState(false),
-    [note, tell] = useState("");
-  const worker = useRef<ReturnType<typeof createChecker> | null>(null);
+  const [book, setBook] = useState<Ledger>();
+  const [scopeLabel, setScopeLabel] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  const [notice, setNotice] = useState("");
+  const workerRef = useRef<ReturnType<typeof createChecker> | null>(null);
   const edits = useMemo(() => netChanges(history), [history]);
-  useEffect(() => () => worker.current?.dispose(), []);
+
+  useEffect(() => () => workerRef.current?.dispose(), []);
+
   useEffect(() => {
     if (!unsaved) return;
     onChecksChanged?.(true);
@@ -202,53 +217,62 @@ export function Verification({
       onChecksChanged?.(false);
     };
   }, [unsaved, onChecksChanged]);
-  function save(b: Ledger) {
-    downloadText("studio-repairs.json", encodeBook(b), "application/json");
-    mark(false);
-    tell("Download requested. Keep this private file for the next check.");
+
+  function saveLedger(nextBook: Ledger) {
+    downloadText("studio-repairs.json", encodeBook(nextBook), "application/json");
+    setUnsaved(false);
+    setNotice("Download requested. Keep this private file for the next check.");
   }
-  async function perform(action: () => Promise<void>) {
-    wait(true);
-    fail("");
-    tell("");
+
+  async function runAction(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
     try {
       await action();
     } catch (e) {
-      fail(e instanceof SyntaxError ? "Invalid JSON. Choose a Studio repair file." : (e as Error).message);
+      setError(
+        e instanceof SyntaxError ? "Invalid JSON. Choose a Studio repair file." : (e as Error).message,
+      );
     } finally {
-      worker.current?.dispose();
-      worker.current = null;
-      wait(false);
+      workerRef.current?.dispose();
+      workerRef.current = null;
+      setBusy(false);
     }
   }
-  async function check(b: Ledger, form: HTMLFormElement) {
+
+  async function checkFeedCycle(currentBook: Ledger, form: HTMLFormElement) {
     const data = new FormData(form);
     const run: Run = { at: new Date(String(data.get("time"))).getTime(), feeds: {} };
-    const client = (worker.current = createChecker());
-    for (const s of stages) {
-      const file = data.get(s);
+    const client = (workerRef.current = createChecker());
+    for (const stage of stages) {
+      const file = data.get(stage);
       if (!(file instanceof File) || !file.name) continue;
       const {
         detection: { mapping, ambiguous },
       } = await client.load(file);
-      if (mapping.item_sku == null || ambiguous.length)
-        throw Error(s + ": supply a unique SKU column and resolve ambiguous headers.");
-      const { rows } = await client.check(mapping, exampleRules);
-      run.feeds[s] = observe(b, rows, mapping);
+      if (mapping.item_sku == null || ambiguous.length) {
+        throw Error(`${stage}: supply a unique SKU column and resolve ambiguous headers.`);
+      }
+      const { rows: parsedRows } = await client.check(mapping, exampleRules);
+      run.feeds[stage] = observe(currentBook, parsedRows, mapping);
     }
-    const next = record(b, run);
-    if (next === b) {
-      tell("This check is already recorded.");
+    const next = record(currentBook, run);
+    if (next === currentBook) {
+      setNotice("This check is already recorded.");
       return;
     }
     encodeBook(next);
     setBook(next);
-    mark(true);
+    setUnsaved(true);
     form.reset();
   }
+
+  const Heading = standalone ? "h2" : "h3";
+  const SubHeading = standalone ? "h3" : "h4";
   return (
     <div className="deskPanel verify">
-      <h3>Verify repairs</h3>
+      <Heading>Verify repairs</Heading>
       <p>
         Find out which approved changes survived the next export. Files stay in this tab. Private repair files
         contain product identifiers and values.
@@ -258,28 +282,29 @@ export function Verification({
           <div className="verifyGrid">
             {!standalone && (
               <section>
-                <h4>Track this batch</h4>
+                <SubHeading>Track this batch</SubHeading>
                 <p>
                   {edits.length
-                    ? edits.length + " changed fields. The record freezes these values."
+                    ? `${edits.length} changed fields. The record freezes these values.`
                     : "Apply a repair first, or open a saved record."}
                 </p>
                 <label>
                   Client, channel and locale
                   <input
-                    value={scope}
+                    value={scopeLabel}
                     placeholder="Westbrook · Amazon · US"
-                    onChange={(e) => label(e.target.value)}
+                    onChange={(e) => setScopeLabel(e.target.value)}
                   />
                 </label>
                 <button
+                  type="button"
                   className="btn btn-primary"
-                  disabled={!edits.length || !scope.trim()}
+                  disabled={!edits.length || !scopeLabel.trim()}
                   onClick={() =>
-                    perform(async () => {
-                      const b = start(scope, edits, rows);
-                      save(b);
-                      setBook(b);
+                    runAction(async () => {
+                      const created = start(scopeLabel, edits, rows);
+                      saveLedger(created);
+                      setBook(created);
                     })
                   }
                 >
@@ -288,7 +313,7 @@ export function Verification({
               </section>
             )}
             <section>
-              <h4>Resume a check</h4>
+              <SubHeading>Resume a check</SubHeading>
               <p>Open a private JSON file or explore two synthetic feed cycles.</p>
               <label>
                 Repair file
@@ -296,22 +321,24 @@ export function Verification({
                   type="file"
                   accept=".json"
                   onChange={(e) => {
-                    const f = e.target.files?.[0];
+                    const file = e.target.files?.[0];
                     e.target.value = "";
-                    if (f)
-                      void perform(async () => {
-                        if (f.size > maxBytes) throw Error("Choose a repair file under 16 MB.");
-                        setBook(parseLedger(await f.text()));
+                    if (file) {
+                      void runAction(async () => {
+                        if (file.size > maxBytes) throw Error("Choose a repair file under 16 MB.");
+                        setBook(parseLedger(await file.text()));
                       });
+                    }
                   }}
                 />
               </label>
               <button
+                type="button"
                 className="btn"
                 onClick={() => {
-                  fail("");
+                  setError("");
                   setBook(exampleHistory());
-                  tell("Open the reopened color to see where Navy became Midnight.");
+                  setNotice("Open the reopened color to see where Navy became Midnight.");
                 }}
               >
                 Try the Westbrook replay
@@ -327,13 +354,14 @@ export function Verification({
                 {book.repairs.length} fields · Frozen {new Date(book.created).toLocaleString()}
               </div>
               <button
+                type="button"
                 className="btn"
                 onClick={() => {
                   if (!unsaved || confirm("Discard unsaved verification history?")) {
                     setBook(undefined);
-                    mark(false);
-                    fail("");
-                    tell("");
+                    setUnsaved(false);
+                    setError("");
+                    setNotice("");
                   }
                 }}
               >
@@ -344,22 +372,22 @@ export function Verification({
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = e.currentTarget;
-                void perform(() => check(book, form));
+                void runAction(() => checkFeedCycle(book, form));
               }}
             >
-              <h4>Check a feed cycle</h4>
+              <SubHeading>Check a feed cycle</SubHeading>
               <p>
                 Use the same client, channel and locale. Add earlier stages from that cycle to trace
                 differences. Include product IDs if the original had them.
               </p>
               <div className="verifyGrid">
-                {stages.map((s) => (
-                  <label key={s}>
-                    {s} {s === "Channel" ? "export (required)" : "(optional)"}
+                {stages.map((stage) => (
+                  <label key={stage}>
+                    {stage} {stage === "Channel" ? "export (required)" : "(optional)"}
                     <input
                       type="file"
-                      name={s}
-                      required={s === "Channel"}
+                      name={stage}
+                      required={stage === "Channel"}
                       accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm"
                     />
                   </label>
@@ -380,7 +408,7 @@ export function Verification({
                 <strong>
                   {unsaved ? "Save before leaving or switching catalogs." : "History included in repair file"}
                 </strong>
-                <button className="btn" onClick={() => save(book)}>
+                <button type="button" className="btn" onClick={() => saveLedger(book)}>
                   Save updated history
                 </button>
               </div>
@@ -389,7 +417,7 @@ export function Verification({
         )}
       </fieldset>
       {error && <p role="alert">{error}</p>}
-      <div role="status">{busy ? "Reading files…" : note}</div>
+      <div role="status">{busy ? "Reading files…" : notice}</div>
       {book && book.runs.length > 0 && <Queue key={book.runs.length} book={book} />}
     </div>
   );

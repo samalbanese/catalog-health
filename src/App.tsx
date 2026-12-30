@@ -1,22 +1,23 @@
-import { Consulting } from "./ui/Consulting";
-import { baseline, type Baseline } from "./audit";
-import { Studio } from "./ui/Studio";
-import { Verification } from "./ui/Verification";
-import type { Change } from "./repairs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exampleRules, type Issue, type RuleSet, type Severity } from "@samalbanese/catalog-rules";
+import { baseline, type Baseline } from "./audit";
+import { fixListCsv } from "./export";
 import { createChecker } from "./parse/client";
 import type { Mapping } from "./parse/headers";
-import { fixListCsv } from "./export";
+import type { Change } from "./repairs";
 import { downloadText, sampleFile } from "./sample";
-import { Intro } from "./ui/Intro";
-import { MappingStep } from "./ui/MappingStep";
-import { Summary } from "./ui/Summary";
-import { ALL_FILTERS, Filters, type FilterState } from "./ui/Filters";
+import { CaseStudy } from "./ui/CaseStudy";
+import { StudioFooter, StudioHeader } from "./ui/Chrome";
 import { FamilyList, type FamilyGroup } from "./ui/FamilyList";
+import { ALL_FILTERS, Filters, type FilterState } from "./ui/Filters";
 import { HowItChecks } from "./ui/HowItChecks";
+import { Intro } from "./ui/Intro";
 import { SEVERITY_RANK } from "./ui/labels";
+import { MappingStep } from "./ui/MappingStep";
+import { Studio } from "./ui/Studio";
+import { Summary } from "./ui/Summary";
 import type { Checked, Loaded } from "./ui/types";
+import { Verification } from "./ui/Verification";
 
 type Phase =
   | { kind: "idle" }
@@ -35,9 +36,17 @@ interface Result {
 }
 
 export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: () => void }) {
-  const auditFirst =
-    new URLSearchParams(location.search).has("audit") || !!document.querySelector('meta[name="studio-film"]');
+  const params = new URLSearchParams(location.search);
+  const verifyOnly = params.has("verify");
+  const auditFirst = params.has("audit") || !!document.querySelector('meta[name="studio-film"]');
+
   const checker = useRef<ReturnType<typeof createChecker> | null>(null);
+  const heading = useRef<HTMLDivElement>(null);
+  // Each load, check, and reset takes a new number; a reply that arrives after a newer request
+  // started is dropped, so starting over never brings back an old result.
+  const request = useRef(0);
+  const demo = useRef(false);
+
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [rules, setRules] = useState<RuleSet>(exampleRules);
   const [result, setResult] = useState<Result | null>(null);
@@ -47,6 +56,19 @@ export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: 
   const [pending, setPending] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [unsavedChecks, setUnsavedChecks] = useState(false);
+  const [failure, setFailure] = useState("");
+
+  // The rules a check should use, read when it starts rather than when the file was chosen.
+  const rulesNow = useRef(rules);
+
+  useEffect(() => {
+    document.title = verifyOnly
+      ? "Repair History | Marketplace Operations Studio"
+      : auditFirst
+        ? "Catalog Audit Example | Marketplace Operations Studio"
+        : "Workspace | Marketplace Operations Studio";
+  }, [verifyOnly, auditFirst]);
+
   useEffect(() => {
     if (!dirty && !history.length) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -56,7 +78,21 @@ export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: 
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, history.length]);
-  const [failure, setFailure] = useState("");
+
+  useEffect(() => {
+    if (initialFile) void openFile(initialFile);
+    return () => {
+      request.current++;
+      checker.current?.dispose();
+      checker.current = null;
+    };
+  }, [initialFile]);
+
+  function getChecker() {
+    checker.current ??= createChecker();
+    return checker.current;
+  }
+
   async function update(next: Change[][], redo: Change[][]) {
     if (!result || pending) return;
     const id = ++request.current;
@@ -75,9 +111,10 @@ export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: 
       if (id === request.current) setPending(false);
     }
   }
+
   async function exportCopy() {
     if (!result || pending) return;
-    const id = request.current;
+    const id = ++request.current;
     setPending(true);
     setFailure("");
     try {
@@ -90,28 +127,7 @@ export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: 
       if (id === request.current) setPending(false);
     }
   }
-  const heading = useRef<HTMLDivElement>(null);
-  // Each load, check, and reset takes a new number; a reply that arrives after a newer request
-  // started is dropped, so starting over never brings back an old result.
-  const request = useRef(0);
-  // The rules a check should use, read when it starts rather than when the file was chosen.
-  const rulesNow = useRef(rules);
 
-  useEffect(() => {
-    if (initialFile) void openFile(initialFile);
-    return () => {
-      request.current++;
-      checker.current?.dispose();
-      checker.current = null;
-    };
-  }, [initialFile]);
-
-  function getChecker() {
-    checker.current ??= createChecker();
-    return checker.current;
-  }
-
-  const demo = useRef(false);
   async function openFile(file: File, jacket = false) {
     demo.current = jacket;
     const id = ++request.current;
@@ -153,7 +169,9 @@ export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: 
           const el = heading.current?.querySelector<HTMLElement>(".quality h3");
           el?.focus();
           el?.scrollIntoView({ block: "start" });
-        } else heading.current?.querySelector("h1")?.focus();
+        } else {
+          heading.current?.querySelector("h1")?.focus();
+        }
       });
     } catch (e) {
       if (id === request.current) setPhase({ kind: "error", message: (e as Error).message });
@@ -219,61 +237,53 @@ export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: 
 
   const busy = phase.kind === "working";
   const showResults = phase.kind === "results" && result;
-  if (new URLSearchParams(location.search).has("verify"))
+
+  if (verifyOnly) {
     return (
-      <main id="main">
-        <a href={location.pathname}>Back to Studio</a>
-        <h1>Repair history</h1>
-        <Verification rows={[]} history={[]} standalone />
-      </main>
+      <>
+        <StudioHeader current="verify" />
+        <main id="main" className="standalone-verify" tabIndex={-1}>
+          <p className="dateline mono">REPAIR VERIFICATION / LOCAL RECORD</p>
+          <h1>Repair history</h1>
+          <Verification rows={[]} history={[]} standalone />
+        </main>
+        <StudioFooter />
+      </>
     );
+  }
 
   return (
     <>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      <header className="mast">
-        <a className="mark" href="/" onClick={(e) => (e.preventDefault(), reset())}>
-          Marketplace Operations Studio
-        </a>
-        <nav aria-label="Page">
-          {onReturn ? (
-            <button
-              className="link"
-              onClick={() => {
+      <StudioHeader
+        current="workspace"
+        onBrandClick={reset}
+        onReturn={
+          onReturn
+            ? () => {
                 if (
                   (dirty || unsavedChecks || history.length) &&
                   !window.confirm("Return to title review and discard unsaved workspace changes?")
                 )
                   return;
                 onReturn();
-              }}
-            >
-              Back to title review
-            </button>
-          ) : (
-            <a href={location.pathname}>Title review</a>
-          )}
-          <span className="localFlag">Local only</span>
-          <a href="#how-it-checks">How it checks</a>
-          <a href="https://github.com/samalbanese/catalog-health">Source ↗</a>
-        </nav>
-      </header>
+              }
+            : undefined
+        }
+      />
 
       <main id="main" tabIndex={-1}>
         {(phase.kind === "idle" || phase.kind === "working" || phase.kind === "error") && !showResults && (
           <>
-            {" "}
-            {auditFirst && <Consulting busy={busy} sample={() => openFile(sampleFile(), true)} />}
+            {auditFirst && <CaseStudy busy={busy} sample={() => openFile(sampleFile(), true)} />}
             <Intro busy={busy} onFile={openFile} onSample={() => openFile(sampleFile())} />
-            {!auditFirst && <Consulting busy={busy} sample={() => openFile(sampleFile(), true)} />}
+            {!auditFirst && <CaseStudy busy={busy} sample={() => openFile(sampleFile(), true)} />}
           </>
         )}
 
         <div className="status" role="status" aria-live="polite">
           {busy && <p className="working mono">{phase.message}…</p>}
         </div>
+
         {phase.kind === "error" && (
           <div className="error" role="alert">
             <p>{phase.message}</p>
@@ -345,10 +355,7 @@ export function App({ initialFile, onReturn }: { initialFile?: File; onReturn?: 
         <HowItChecks rules={rules} onApply={applyRules} />
       </main>
 
-      <footer className="foot mono">
-        <span>Your file is read in this tab and never uploaded.</span>
-        <span>MIT license · Sam Albanese</span>
-      </footer>
+      <StudioFooter />
     </>
   );
 }

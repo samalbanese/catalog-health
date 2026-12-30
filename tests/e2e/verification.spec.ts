@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 
 test("freeze a real jacket repair, reopen without the source, trace a regression and redact it", async ({
@@ -23,6 +24,8 @@ test("freeze a real jacket repair, reopen without the source, trace a regression
   await next.clock.setFixedTime(new Date("2035-04-03T00:00:00Z"));
   await next.goto("/");
   await next.getByText("Resume a saved repair check").click();
+  await expect(next.getByRole("banner")).toBeVisible();
+  expect((await new AxeBuilder({ page: next }).analyze()).violations.map((x) => x.id)).toEqual([]);
   await next
     .getByLabel("Repair file", { exact: true })
     .setInputFiles({ name: "record.json", mimeType: "application/json", buffer: data });

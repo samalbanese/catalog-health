@@ -1,9 +1,10 @@
-import { inspectPixels, photoFindings, type Scan } from "../photo-analysis";
-import { demoPhotos } from "../demo-photos";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Row } from "@samalbanese/catalog-rules";
+import { demoPhotos } from "../demo-photos";
+import { inspectPixels, photoFindings, type Scan } from "../photo-analysis";
 import { catalogCsv } from "../repairs";
 import { downloadText } from "../sample";
+
 interface Photo {
   scan?: Scan;
   name: string;
@@ -11,6 +12,7 @@ interface Photo {
   height: number;
   thumb: string;
 }
+
 async function measure(file: File): Promise<Photo> {
   const empty = { name: file.name, width: 0, height: 0, thumb: "" };
   try {
@@ -41,7 +43,8 @@ async function measure(file: File): Promise<Photo> {
     return empty;
   }
 }
-function review(
+
+function reviewPhotos(
   photos: Photo[],
   rows: Row[],
   minimum: number,
@@ -50,25 +53,25 @@ function review(
   fill: number,
 ) {
   const bySku = new Map<string, number[]>();
-  for (const r of rows) {
-    const sku = r.fields.item_sku;
+  for (const row of rows) {
+    const sku = row.fields.item_sku;
     if (!sku) continue;
     const matches = bySku.get(sku) ?? [];
-    matches.push(r.rowNumber);
+    matches.push(row.rowNumber);
     bySku.set(sku, matches);
   }
   const signals = visual ? photoFindings(photos, fill) : [];
-  return photos.map((photo, i) => {
+  return photos.map((photo, index) => {
     const { name, width, height } = photo;
     const stem = name.replace(/\.[^.]+$/, "");
     const sku = bySku.has(stem) ? stem : stem.replace(/\.MAIN$/i, "");
     const numbers = bySku.get(sku) ?? [];
-    const flags: string[] = [...(signals[i] ?? [])];
+    const flags: string[] = [...(signals[index] ?? [])];
     if (!numbers.length) flags.push("No SKU match");
     else if (numbers.length > 1) flags.push("Duplicate catalog SKU");
     if (!width) flags.push("Unreadable or unsupported file");
     else {
-      if (Math.min(width, height) < minimum) flags.push("Short edge below " + minimum + " px");
+      if (Math.min(width, height) < minimum) flags.push(`Short edge below ${minimum} px`);
       if (square && width !== height) flags.push("Not square");
     }
     return { photo, sku, numbers, flags };
@@ -78,42 +81,46 @@ function review(
 export function Photos({ rows }: { rows: Row[] }) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [progress, setProgress] = useState("");
-  const [min, setMin] = useState("1000");
-  const [square, setSquare] = useState(false);
-  const [visual, inspect] = useState(true),
-    [fill, setFill] = useState(70);
-  const [only, setOnly] = useState(false);
-  const [limit, setLimit] = useState(24);
-  const run = useRef(0);
+  const [minEdge, setMinEdge] = useState("1000");
+  const [requireSquare, setRequireSquare] = useState(false);
+  const [visualChecks, setVisualChecks] = useState(true);
+  const [minFill, setMinFill] = useState(70);
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(24);
+  const runId = useRef(0);
+
   useEffect(
     () => () => {
-      run.current++;
+      runId.current++;
     },
     [],
   );
-  async function load(files: File[]) {
+
+  async function loadFiles(files: File[]) {
     if (!files.length) return;
-    const id = ++run.current;
+    const currentRun = ++runId.current;
     setPhotos([]);
-    setLimit(24);
-    setOnly(false);
+    setVisibleLimit(24);
+    setFlaggedOnly(false);
     const next: Photo[] = [];
     for (const file of files) {
-      setProgress("Reading " + (next.length + 1) + " of " + files.length);
+      setProgress(`Reading ${next.length + 1} of ${files.length}`);
       next.push(await measure(file));
-      if (id !== run.current) return;
+      if (currentRun !== runId.current) return;
     }
     setPhotos(next);
     setProgress("");
   }
-  const valid = Number.isSafeInteger(Number(min)) && Number(min) > 0;
+
+  const valid = Number.isSafeInteger(Number(minEdge)) && Number(minEdge) > 0;
   const results = useMemo(
-    () => review(photos, rows, valid ? Number(min) : 0, square, visual, fill),
-    [photos, rows, min, square, valid, visual, fill],
+    () => reviewPhotos(photos, rows, valid ? Number(minEdge) : 0, requireSquare, visualChecks, minFill),
+    [photos, rows, minEdge, requireSquare, valid, visualChecks, minFill],
   );
-  const flagged = results.filter((r) => r.flags.length);
-  const list = only ? flagged : results;
-  function download() {
+  const flagged = results.filter((item) => item.flags.length);
+  const list = flaggedOnly ? flagged : results;
+
+  function downloadCsv() {
     const table = [
       [
         "filename",
@@ -136,10 +143,10 @@ export function Photos({ rows }: { rows: Row[] }) {
         numbers.join(" "),
         String(photo.width),
         String(photo.height),
-        min,
-        String(square),
-        String(visual),
-        String(fill),
+        minEdge,
+        String(requireSquare),
+        String(visualChecks),
+        String(minFill),
         photo.scan?.background ?? "",
         String(photo.scan?.coverage ?? ""),
         String(photo.scan?.offset ?? ""),
@@ -148,27 +155,29 @@ export function Photos({ rows }: { rows: Row[] }) {
     ];
     downloadText("image-review.csv", catalogCsv(table), "text/csv");
   }
+
   return (
     <div className="photos">
       <div className="branchTop">
         <h3>Image inspection</h3>
         <button
+          type="button"
           className="btn"
           disabled={!!progress}
           onClick={async () => {
-            inspect(true);
-            const request = ++run.current;
+            setVisualChecks(true);
+            const request = ++runId.current;
             setProgress("Preparing sample images…");
             const files = await demoPhotos();
-            if (request === run.current) {
+            if (request === runId.current) {
               setProgress("");
-              await load(files);
+              await loadFiles(files);
             }
           }}
         >
           Try sample images
         </button>
-        <button className="btn" disabled={!photos.length || !valid} onClick={download}>
+        <button type="button" className="btn" disabled={!photos.length || !valid} onClick={downloadCsv}>
           Export image checks
         </button>
       </div>
@@ -184,28 +193,39 @@ export function Photos({ rows }: { rows: Row[] }) {
             multiple
             accept=".jpg,.jpeg,.webp,.png"
             onChange={(e) => {
-              void load(Array.from(e.target.files ?? []));
+              void loadFiles(Array.from(e.target.files ?? []));
               e.target.value = "";
             }}
           />
         </label>
         <label>
           Minimum short edge (px)
-          <input type="number" min="1" value={min} onChange={(e) => setMin(e.target.value)} />
+          <input type="number" min="1" value={minEdge} onChange={(e) => setMinEdge(e.target.value)} />
         </label>
         <label>
-          <input type="checkbox" checked={square} onChange={(e) => setSquare(e.target.checked)} /> Require
-          square
+          <input
+            type="checkbox"
+            checked={requireSquare}
+            onChange={(e) => setRequireSquare(e.target.checked)}
+          />{" "}
+          Require square
         </label>
       </div>
       <div className="visionBar">
         <label>
-          <input type="checkbox" checked={visual} onChange={(e) => inspect(e.target.checked)} /> Visual checks
+          <input type="checkbox" checked={visualChecks} onChange={(e) => setVisualChecks(e.target.checked)} />{" "}
+          Visual checks
         </label>
-        {visual && (
+        {visualChecks && (
           <label>
-            Minimum fill · {fill}%{" "}
-            <input type="range" min="40" max="95" value={fill} onChange={(e) => setFill(+e.target.value)} />
+            Minimum fill · {minFill}%{" "}
+            <input
+              type="range"
+              min="40"
+              max="95"
+              value={minFill}
+              onChange={(e) => setMinFill(+e.target.value)}
+            />
           </label>
         )}
         <details>
@@ -220,9 +240,10 @@ export function Photos({ rows }: { rows: Row[] }) {
       </div>
       {progress && (
         <button
+          type="button"
           className="link"
           onClick={() => {
-            run.current++;
+            runId.current++;
             setProgress("");
           }}
         >
@@ -234,41 +255,40 @@ export function Photos({ rows }: { rows: Row[] }) {
           ? "Enter a positive whole number of pixels."
           : progress ||
             (photos.length
-              ? photos.length +
-                " files · " +
-                flagged.length +
-                " flagged · " +
-                (photos.length - flagged.length) +
-                " passed"
+              ? `${photos.length} files · ${flagged.length} flagged · ${photos.length - flagged.length} passed`
               : "")}
       </div>
       {!!photos.length && valid && (
         <>
           <div className="branchTop">
             <label>
-              <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Flagged
-              only
+              <input
+                type="checkbox"
+                checked={flaggedOnly}
+                onChange={(e) => setFlaggedOnly(e.target.checked)}
+              />{" "}
+              Flagged only
             </label>
-            <button className="link" onClick={() => setPhotos([])}>
+            <button type="button" className="link" onClick={() => setPhotos([])}>
               Clear photos
             </button>
           </div>
           <div className="gallery">
-            {list.slice(0, limit).map(({ photo, numbers, flags }, i) => (
-              <article key={i}>
+            {list.slice(0, visibleLimit).map(({ photo, numbers, flags }, index) => (
+              <article key={index}>
                 {photo.thumb && <img alt="" src={photo.thumb} />}
                 <div>
                   <strong>{photo.name}</strong>
                   <p className="mono">
-                    {photo.width ? photo.width + " × " + photo.height : "Unknown size"}
-                    {numbers.length ? " · Row " + numbers.join(", ") : ""}
+                    {photo.width ? `${photo.width} × ${photo.height}` : "Unknown size"}
+                    {numbers.length ? ` · Row ${numbers.join(", ")}` : ""}
                   </p>
-                  {visual && photo.scan && (
+                  {visualChecks && photo.scan && (
                     <div className="scanData">
                       <small>{photo.scan.background} border</small>
                       <small>
                         {photo.scan.plain
-                          ? photo.scan.coverage + "% fill · " + photo.scan.offset + "% offset"
+                          ? `${photo.scan.coverage}% fill · ${photo.scan.offset}% offset`
                           : "Fill uncertain"}
                       </small>
                       <meter
@@ -284,8 +304,8 @@ export function Photos({ rows }: { rows: Row[] }) {
               </article>
             ))}
           </div>
-          {list.length > limit && (
-            <button className="btn" onClick={() => setLimit(limit + 24)}>
+          {list.length > visibleLimit && (
+            <button type="button" className="btn" onClick={() => setVisibleLimit(visibleLimit + 24)}>
               Show more photos
             </button>
           )}
